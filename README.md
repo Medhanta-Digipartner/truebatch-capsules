@@ -28,6 +28,9 @@ unit; a machine or room is in use by its batch until the last stage of the batch
 request (`docs/design.md` "LIMS in-process tests"). `reading_v1` (0025, round 46) gives every recorded number of a step signed
 done (process parameters and in-process checks, one row per reading) with the master's limits, for Operations'
 continued process verification (`docs/design.md` "Readings for CPV").
+`batch_requirement_v1` (0026) lists what each weighing step must dispense (the engine's target and tolerance) for MMS,
+which dispenses on its balances; the weighing step then takes MMS's weighings (`dispense_v1`), not typed (`docs/design.md`
+"Dispensing in MMS").
 
 ## TrueBatch Capsules Packing
 The packing batch record is a separate product on the platform, built from this repository on the same engine and
