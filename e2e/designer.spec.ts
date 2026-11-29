@@ -97,6 +97,10 @@ test('TC-02 build a master from a skeleton, fix a master-check problem, then che
   await author.getByLabel('Stainless steel test piece (mm)').first().fill('2.0');
   // The disintegration medium's temperature is recorded: the check asks for its limits.
   await check.getByRole('button', { name: /Medium temperature is recorded but not checked/ }).click();
+  // End-to-end run 30 Nov 2026: the unit of an empty limit, chosen before its values, is kept (it snapped back).
+  await author.getByLabel('Medium temperature limits: unit').selectOption('°F');
+  await expect(author.getByLabel('Medium temperature limits: unit')).toHaveValue('°F');
+  await author.getByLabel('Medium temperature limits: unit').selectOption('°C');
   await author.getByLabel('Medium temperature limits: lowest').fill('35');
   await author.getByLabel('Medium temperature limits: highest').fill('39');
   // TC-11: blending names no rooms in the skeleton; the check opens its stage settings, where the rooms are picked.
