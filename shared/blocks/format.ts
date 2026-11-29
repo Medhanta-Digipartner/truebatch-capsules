@@ -33,6 +33,10 @@ export const fieldSchema = z.object({
   // with one of the notTypes words is not taken (a QC lab "Analytical balance" is not a dispensing balance).
   types: z.array(z.string().regex(/^[a-z][a-z ]*$/)).optional(),
   notTypes: z.array(z.string().regex(/^[a-z][a-z ]*$/)).optional(),
+  // machine, a balance (end-to-end run 30 Nov 2026): the largest capacity it may have, in kg, read from its name in
+  // master data (picks.ts balanceCapacity): single dosage units weighed in mg are not weighed on a big balance (a
+  // "Platform balance 300 kg" was offered and taken). A balance whose name gives no capacity is still taken.
+  maxCapacityKg: z.number().positive().optional(),
   // number: a QC result of this batch (from the QC report). While the LIMS link answers it is picked from the batch's
   // approved CoA in LIMS (result_v1, its reported figure); absent or down, typed by hand (shared/engine/lims.ts).
   // Round 42 (owner: in-process lab tests are picked from LIMS, not typed): 'in_process' is an in-process test done in

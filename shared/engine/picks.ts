@@ -9,7 +9,7 @@
 import type { BlockField } from '../blocks/format.js';
 import type { MasterDoc, Stage } from '../master/schema.js';
 
-export interface PickMachine { code: string; type?: string | null; room?: string | null }
+export interface PickMachine { code: string; type?: string | null; room?: string | null; name?: string | null }
 export interface PickRoom { code: string; area?: string | null }
 const among = (list: readonly string[], x: string | null | undefined) => list.some((a) => a.toLowerCase() === (x ?? '').toLowerCase());
 // Master data's laboratory room areas (the demo has QC, Microbiology, Wet chemistry, Stability).
@@ -25,6 +25,18 @@ export function roomRefusal(stage: Stage, r: PickRoom): string | null {
     : `${r.code} is not one of the rooms this stage allows (${stage.roomTypes.join(', ')})`;
 }
 
+const MASS: Record<string, number> = { mg: 1e-6, g: 1e-3, kg: 1 };
+/**
+ * A balance's capacity in kg, from its name in master data ("Platform balance 300 kg", "Analytical balance 220 g"), as
+ * TrueBatch Tablets reads it; none when the name gives none. A weight after "readability", "resolution", "d =" or "±"
+ * is a readability, never the capacity, and so is one below 1 g; the capacity is the largest weight left.
+ */
+export function balanceCapacity(m: PickMachine): number | null {
+  const name = (m.name ?? '').replace(/(readability|resolution|\bd\s*=|±)\s*\d+(?:\.\d+)?\s*(mg|g|kg)\b/gi, '');
+  const kg = [...name.matchAll(/(\d+(?:\.\d+)?)\s*(mg|g|kg)\b/gi)].map((x) => Number(x[1]) * MASS[x[2]!.toLowerCase()]!).filter((x) => x >= 0.001);
+  return kg.length ? Math.max(...kg) : null;
+}
+
 /** Why a machine does not fit the field in this stage; null when it does. `dispensing`: the master's dispensing rooms. */
 export function machineRefusal(stage: Stage, f: BlockField, m: PickMachine, rooms: readonly PickRoom[], dispensing: readonly string[] = []): string | null {
   const balance = isBalance(f);
@@ -32,6 +44,12 @@ export function machineRefusal(stage: Stage, f: BlockField, m: PickMachine, room
   const type = (m.type ?? '').toLowerCase();
   if (!type && f.types?.length) return `${m.code} has no type in master data, so it is not offered as a ${f.label.toLowerCase()}`;
   if (!fitsType(f, m)) return `${m.code} is not a ${f.label.toLowerCase()} (master data: ${m.type ?? 'no type'})`;
+  // End-to-end run 30 Nov 2026: a field that weighs single dosage units in mg takes a balance of at most its
+  // maxCapacityKg by its name (a balance whose name gives no capacity is taken).
+  if (balance && f.maxCapacityKg !== undefined) {
+    const cap = balanceCapacity(m);
+    if (cap !== null && cap > f.maxCapacityKg) return `${m.code} weighs up to ${cap >= 1 ? `${+cap.toFixed(3)} kg` : `${+(cap * 1000).toFixed(3)} g`}: this step weighs single capsules in mg, on a balance of at most ${f.maxCapacityKg} kg (a precision or IPC balance)`;
+  }
   const room = m.room ? rooms.find((r) => r.code === m.room) : undefined;
   if (balance && room && LAB_AREA.test(room.area ?? '')) return `${m.code} stands in ${room.code} (${room.area}), a laboratory area: weigh with a balance of a dispensing room of the master or of a room this stage allows`;
   if (!stage.roomTypes.length || (balance && among(dispensing, m.room))) return null;

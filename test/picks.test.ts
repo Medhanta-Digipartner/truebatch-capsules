@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findBlock } from '../shared/blocks/index.js';
-import { dispensingRooms, emptyNote, machineRefusal, untypedNote } from '../shared/engine/picks.js';
+import { balanceCapacity, dispensingRooms, emptyNote, machineRefusal, untypedNote } from '../shared/engine/picks.js';
 import { SKELETON_LIST, packingStages, skeletonStages } from '../web/src/designer/skeletons.js';
 import { pack } from './packing-fixture.js';
 
@@ -24,7 +24,7 @@ const OFFERS: Record<string, string[]> = {
   'charge.machine': [...BLENDERS, 'Rapid mixer granulator', 'Fluid bed dryer', 'Manufacturing vessel', 'Gelatin melter', 'Gelatin reactor', 'Fill preparation tank'], 'disintegration.machine': ['Disintegration tester'],
   'capsule-fill.machine': ['Capsule filling machine'], 'softgel-encapsulate.machine': ['Softgel encapsulation machine'], 'gel-mass.machine': ['Manufacturing vessel', 'Gelatin melter', 'Gelatin reactor'],
   'softgel-dry.machine': ['Tumble dryer'], 'metal-check.machine': ['Metal detector'], 'capsule-band.machine': ['Capsule bander'],
-  'polish-print.machine': ['Softgel inspection machine', 'Capsule polisher'], 'uniformity-by-weight.balance': BALANCES, 'mix.machine': [...BLENDERS, 'Rapid mixer granulator', 'Manufacturing vessel', 'Fill preparation tank'],
+  'polish-print.machine': ['Softgel inspection machine', 'Capsule polisher'], 'uniformity-by-weight.balance': ['Balance', 'IPC balance'], 'mix.machine': [...BLENDERS, 'Rapid mixer granulator', 'Manufacturing vessel', 'Fill preparation tank'],
   'bulk-issue.line': LINES, 'pack-clearance.line': LINES, 'pack-clearance-after.line': LINES,
 };
 
@@ -93,5 +93,24 @@ describe('machine pickers on the demo master-data types', () => {
     expect(emptyNote(stage, tester, all, ROOMS)).toBe('No disintegration tester can be used here: IN-DT-01 stands in RM-110, not in a room this stage allows (RM-105). '
       + '1 machine has no type in master data, so it is not offered. Engineering moves one into a room this stage allows, or adds one, in master data (LEAD shows where each stands).');
     expect(emptyNote(stage, tester, all.slice(1), ROOMS)).toBe('Master data has no active disintegration tester. 1 machine has no type in master data, so it is not offered. Engineering adds it in master data.');
+  });
+});
+
+describe('a balance for single capsules weighed in mg (end-to-end run 30 Nov 2026)', () => {
+  it('uniformity by weight takes a balance of at most 1 kg by its name, or one whose name gives no capacity; never a platform balance', () => {
+    const stage = { key: 's', name: 'S', roomTypes: [], machineTypes: [], steps: [] } as never;
+    const f = findBlock({ id: 'uniformity-by-weight', version: 1 })!.fields.find((x) => x.name === 'balance')!;
+    // The demo's balances of the dispensing and IPC rooms (master data names and types).
+    const demo = [['IN-BAL-03', 'Platform balance 300 kg', 'Balance'], ['IN-BAL-04', 'Precision balance 6 kg', 'Balance'],
+      ['IN-BAL-07', 'Dispensing balance (readability 0.001 g) 620 g', 'Balance'], ['INC-BAL-01', 'IPC balance (capsule weight, room 1)', 'IPC balance'],
+      ['INA-BAL-01', 'Platform balance 1000 kg (API packing)', 'Platform balance'], ['BAL-201-02', 'Dispensing balance 3 kg, 0.01 g (sterile dispensing booth)', 'Balance']]
+      .map(([code, name, type]) => ({ code: code!, name, type, room: null }));
+    expect(demo.filter((m) => !machineRefusal(stage, f, m, [])).map((m) => m.code)).toEqual(['IN-BAL-07', 'INC-BAL-01']);
+    expect(machineRefusal(stage, f, demo[0]!, [])).toBe('IN-BAL-03 weighs up to 300 kg: this step weighs single capsules in mg, on a balance of at most 1 kg (a precision or IPC balance)');
+    expect(machineRefusal(stage, f, demo[4]!, [])).toBe('INA-BAL-01 is not a balance (master data: Platform balance)');
+    expect(balanceCapacity(demo[2]!)).toBeCloseTo(0.62);
+    // The weighing step keeps every balance of its kind: a batch quantity is weighed on a big one.
+    const weigh = findBlock({ id: 'weigh', version: 1 })!.fields.find((x) => x.name === 'balance')!;
+    expect(machineRefusal(stage, weigh, demo[0]!, [])).toBeNull();
   });
 });
