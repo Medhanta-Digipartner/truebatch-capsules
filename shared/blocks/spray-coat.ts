@@ -2,13 +2,14 @@ import type { Block } from './format.js';
 
 // Pan or fluid-bed (Wurster) coating with periodic spray checks (F6): a round every N minutes, at most 30, with the
 // spray conditions against their limits (C1) and the weight gain on the base the master chooses (T5). The rounds
-// stop when the gain is within its limits.
+// stop when the gain is within its limits. Pellets in a Wurster coater or rotor processor: the pellet coat block, with
+// pellet words (loop round 1, 30 Nov 2026); a rotor processor is a coater here too.
 export const sprayCoat: Block = {
   id: 'spray-coat', version: 1, name: 'Coat with periodic spray checks', checker: false, stop: 'gain',
   periodic: { maxMinutes: 30 },
   instruction: 'Record the inlet and product temperatures, the spray rate, the atomising air pressure and the pan speed. Weigh 20 capsules and record their mean weight.',
   fields: [
-    { name: 'machine', label: 'Coater', kind: 'machine', types: ['coat'] },
+    { name: 'machine', label: 'Coater', kind: 'machine', types: ['coat', 'rotor'] },
     { name: 'inletTemp', label: 'Inlet temperature', kind: 'number', unit: '°C' },
     { name: 'bedTemp', label: 'Product temperature', kind: 'number', unit: '°C' },
     { name: 'sprayRate', label: 'Spray rate', kind: 'number', unit: 'g/min' },

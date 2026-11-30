@@ -1,11 +1,12 @@
 import type { Block } from './format.js';
 
-// Dry to an LOD limit: used as repeat-until, a new round of drying until the LOD is within the limit.
+// Dry to an LOD limit: used as repeat-until, a new round of drying until the LOD is within the limit. Pellets are dried
+// in the machine that layered them (loop round 1, 30 Nov 2026): a Wurster coater or a rotor processor is a dryer too.
 export const dry: Block = {
   id: 'dry', version: 1, name: 'Dry to an LOD limit', checker: false, stop: 'lodCheck',
   instruction: 'Dry the granules, take a sample and record the loss on drying.',
   fields: [
-    { name: 'machine', label: 'Dryer', kind: 'machine', types: ['dryer', 'drier', 'fbd', 'fluid bed'] },
+    { name: 'machine', label: 'Dryer', kind: 'machine', types: ['dryer', 'drier', 'fbd', 'fluid bed', 'wurster', 'rotor'] },
     { name: 'inletTemp', label: 'Inlet temperature', kind: 'number', unit: '°C' },
     { name: 'lod', label: 'Loss on drying', kind: 'number', unit: '%' },
   ],

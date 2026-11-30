@@ -3,6 +3,7 @@ import { findBlock } from '../shared/blocks/index.js';
 import { blockProblems } from '../shared/blocks/format.js';
 import { doneProblems, evaluate, openSteps, parseKey, type StepEvent, type Value } from '../shared/engine/index.js';
 import { readValue } from '../shared/engine/values.js';
+import { fitsType } from '../shared/engine/picks.js';
 import { masterChecks } from '../shared/master/checks.js';
 import type { MasterDoc } from '../shared/master/schema.js';
 import { at, ev, small, unplaced } from './engine-fixture.js';
@@ -47,6 +48,9 @@ const NEW: [string, Record<string, unknown>, object?][] = [
   ['dry-observe', { endPoint: 'Fill melted in every capsule of the sample', tempLimit: { low: '65', high: '75', unit: '°C' } }, { flow: { kind: 'repeat-until', maxRounds: 10 } }],
   ['checkweigh', { weightLimit: { low: '165.0', high: '185.0', unit: 'mg' } }, { everyMinutes: 60, flow: { kind: 'repeat-until', maxRounds: 40 } }],
   ['check-observe', { what: 'Suspension homogeneous, no lumps' }],
+  // Loop round 1 (30 Nov 2026): pellets by drug layering, with pellet words.
+  ['layering-suspension', { drug: { formula: 'x' }, binder: '0.020 kg', targetSolids: '20 %', tolerance: '1.0', mixTimeLimit: minutes }],
+  ['pellet-coat', { startWeight: '25.0 mg', base: 'start', gainLimit: pct('48.0', '52.0'), inletLimit: { low: '50', high: '70', unit: '°C' }, bedLimit: { low: '38', high: '45', unit: '°C' } }, { everyMinutes: 15, flow: { kind: 'repeat-until', maxRounds: 20 } }],
 ];
 const using = (id: string, settings: object, options: object = {}): MasterDoc => {
   const b = findBlock({ id, version: 1 })!;
@@ -70,6 +74,23 @@ describe('the standard capsule blocks', () => {
     const r = evaluate(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, {}).makeUp;
     expect(r).toMatchObject({ ok: true, value: '1.08', unit: 'kg', shown: expect.stringContaining('0.020 kg second material') });
     expect(checks(doc).map((p) => p.message)).toEqual([]);
+  });
+
+  it('a drug-layering suspension names the drug as suspended, not as a "second material dissolved" (loop round 1)', () => {
+    const b = findBlock({ id: 'layering-suspension', version: 1 })!;
+    expect(b.settings.map((x) => x.label).join(' | ')).toMatch(/^Drug \(API\) suspended \| Binder dissolved/);
+    const r = evaluate(using('layering-suspension', NEW.find((x) => x[0] === 'layering-suspension')![1]), [], { stage: 0, sub: 1, step: 0, round: 1 }, {}).makeUp;
+    // (0.100 + 0.020) kg at 20 % solids: 0.480 kg of solvent
+    expect(r).toMatchObject({ ok: true, value: '0.48', unit: 'kg', shown: expect.stringContaining('0.100 kg drug') });
+  });
+
+  it('pellets: a Wurster coater or a rotor processor dries and layers them; the pellet coat has no pan or capsule words (loop round 1)', () => {
+    const wurster = { code: 'EQ-WUR-01', type: 'Wurster coater' };
+    const rotor = { code: 'EQ-ROT-01', type: 'Rotor processor' };
+    const machine = (id: string) => findBlock({ id, version: 1 })!.fields.find((f) => f.kind === 'machine')!;
+    for (const id of ['dry', 'pellet-coat', 'spray-coat']) for (const m of [wurster, rotor]) expect(fitsType(machine(id), m), `${id} ${m.code}`).toBe(true);
+    const coat = findBlock({ id: 'pellet-coat', version: 1 })!;
+    expect([coat.instruction, ...coat.fields.map((f) => f.label)].join(' ')).not.toMatch(/\bpan\b|capsule/i);
   });
 
   it('an overage may be set on any line, not only the API: a coating powder made with 10 % spray loss', () => {

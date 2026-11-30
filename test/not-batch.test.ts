@@ -39,7 +39,7 @@ describe('not a batch quantity (notBatch)', () => {
   it('is set on the fill targets, the coat\'s weight before it, the mean capsule weights (per capsule), and the drying tolerance', () => {
     const marked = BLOCKS.flatMap((b) => b.settings.filter((s) => s.notBatch).map((s) => `${b.id}.${s.name}: ${s.notBatch}`)).sort();
     expect(marked).toEqual(['capsule-fill-net.fillTarget: tablet', 'capsule-reconciliation.meanWeight: tablet', 'dry-constant.maxChange: tolerance',
-      'finished-goods.meanWeight: tablet', 'softgel-encapsulate.fillTarget: tablet', 'spray-coat.coreWeight: tablet']);
+      'finished-goods.meanWeight: tablet', 'pellet-coat.startWeight: tablet', 'softgel-encapsulate.fillTarget: tablet', 'spray-coat.coreWeight: tablet']);
     for (const b of BLOCKS) expect(blockProblems(b)).toEqual([]);
   });
 
