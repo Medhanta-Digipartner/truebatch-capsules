@@ -255,6 +255,10 @@ describe('a packing batch from a released bulk batch', () => {
     await step('0.1.0.1', { received: 'yes' });
     const issued: Record<string, string> = { foil: '1250', pvc: '1250', carton: '1000', leaflet: '1000' };
     for (const [i, k] of Object.keys(issued).entries()) await step(`0.1.${i + 1}.1`, { lot: `${k.toUpperCase()}-1`, ...handLabels('lot', 'lot'), issued: issued[k], matches: 'yes' });
+    // Loop round 1 (30 Nov 2026): the line clearance takes only the line the batch was issued to.
+    expect((await as('op1', 'POST', `/api/batches/${id}/steps/1.1.0.1/start`)).statusCode).toBe(200);
+    const other = await as('op1', 'POST', `/api/batches/${id}/steps/1.1.0.1/record`, { values: { line: 'ln-2', ...handLabels('line', 'machine') } });
+    expect(other.json()).toMatchObject({ problems: expect.arrayContaining([expect.stringContaining('this batch was issued to line BL-01, not BL-02. Clear and record line BL-01.')]) });
     await step('1.1.0.1', { ...line, ...yes('noPrevious', 'coderCleared', 'rejectsEmpty', 'clean'), cleanedOn: '2026-11-15 07:00', cleanedBy: 'CLEANER ONE' });
     await step('1.1.1.1', yes('components', 'changeParts', 'coderSet', 'specimens'));
     const coding = await step('1.1.2.1', { printedBatch: 'TB260001', printedMfg: 'NOV.2026', printedExpiry: 'OCT.2028', printedMrp: 'Rs. 125.00', ...yes('legible', 'packingDone') });
