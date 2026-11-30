@@ -370,6 +370,56 @@ describe('a value recorded out of limits changes only with a reason, and the fir
   });
 });
 
+describe('a weighing is undone to weigh another lot, before the next step uses it (port of Tablets A7)', () => {
+  it('undo with a reason and a signature: the values stay in the record as undone, another lot is weighed and signed; MMS and CPV see only the new lot', async () => {
+    const { id, batchNo } = await issue(await effectiveMaster());
+    const weigh = (lot: string, gross = '1.350', tare = '0.350') => act('asha', id, '0.1.0.1', 'record', { values: { lot, ...handLabels('lot', 'lot'), balance: 'eq-bal', ...handLabels('balance', 'machine'), gross, tare } });
+    // reading_v1 shows the readings of the weighing signed done since it was last undone (Tablets B3).
+    const readings = async () => (await t.owner.unsafe(`select field, value::text from ${t.schema}_report.reading_v1 where batch_number = $1 and block = 'weigh' order by field`, [batchNo]))
+      .map((r) => `${r.field} ${r.value}`);
+    await act('asha', id, '0.1.0.1', 'start');
+    expect((await stepOf(id, '0.1.0.1')).actions).not.toContain('undo');
+    expect((await weigh('PVP-2611')).statusCode).toBe(200);
+    expect((await stepOf(id, '0.1.0.1')).actions).toContain('undo');
+    await sign('asha', id, '0.1.0.1', 'done');
+    await sign('ravi', id, '0.1.0.1', 'check');
+    const used = () => t.owner.unsafe(`select lot_number, quantity::text from ${t.schema}_report.material_use_v1 where batch_number = $1`, [batchNo]);
+    expect(await used()).toEqual([{ lot_number: 'PVP-2611', quantity: '1' }]);
+    expect(await readings()).toEqual(['gross 1.350', 'tare 0.350']);
+    // A reason is needed; a checker alone is not offered the undo (it needs the operate permission).
+    expect((await sign('asha', id, '0.1.0.1', 'undo')).statusCode).toBe(400);
+    expect((await stepOf(id, '0.1.0.1', 'ravi')).actions).not.toContain('undo');
+    const u = await sign('asha', id, '0.1.0.1', 'undo', { reason: 'Wrong lot: PVP-2612 is the one released for this batch' });
+    expect(u.statusCode, u.body).toBe(200);
+    const { eventId } = u.json() as { eventId: number };
+    expect(await t.owner`select 1 from signatures where object_type = 'step_event' and object_id = ${eventId} and meaning = 'performed'`).toHaveLength(1);
+    expect(await t.owner`select reason from audit_log where action = 'step.undone' and object_id = ${String(id)}`).toEqual([{ reason: 'Wrong lot: PVP-2612 is the one released for this batch' }]);
+    const s = (await as('asha', 'GET', `/api/batches/${id}`)).json() as { steps: { id: string; state: string; values: object; actions: string[] }[] };
+    expect(s.steps.find((x) => x.id === '0.1.0.1')).toMatchObject({ state: 'in_progress', values: {} });
+    expect(await used()).toEqual([]);
+    expect(await readings()).toEqual([]);
+    const h = (await as('asha', 'GET', `/api/batches/${id}/steps/0.1.0.1/events`)).json() as { replaced: { field: string; now: unknown; reason: string }[] };
+    expect(h.replaced.find((r) => r.field === 'lot')).toMatchObject({ now: 'undone', reason: 'Wrong lot: PVP-2612 is the one released for this batch' });
+    // Recorded again after the undo (not a correction), then signed again.
+    expect((await weigh('PVP-2612', '1.352', '0.352')).statusCode).toBe(200);
+    expect(await readings()).toEqual([]);
+    const done = await sign('asha', id, '0.1.0.1', 'done');
+    expect(done.statusCode, done.body).toBe(200);
+    expect(await used()).toEqual([{ lot_number: 'PVP-2612', quantity: '1' }]);
+    expect(await readings()).toEqual(['gross 1.352', 'tare 0.352']);
+    // The batch record names the undo.
+    expect(await recordText(id)).toContain('Weighing undone (another lot)');
+    // The next step recorded: no undo any more.
+    await sign('ravi', id, '0.1.0.1', 'check');
+    await act('asha', id, '0.1.1.1', 'start');
+    expect((await stepOf(id, '0.1.0.1')).actions).not.toContain('undo');
+    expect((await sign('asha', id, '0.1.0.1', 'undo', { reason: 'x' })).json()).toMatchObject({ error: 'wrong_state', problems: [expect.stringContaining('A later step has been recorded')] });
+    // Only a weighing of a lot is undone.
+    expect((await act('asha', id, '0.1.1.1', 'record', { values: { machine: 'eq-str', ...handLabels('machine', 'machine'), speed: '300' } })).statusCode).toBe(200);
+    expect((await stepOf(id, '0.1.1.1')).actions).not.toContain('undo');
+  });
+});
+
 describe('production approval, QC approval and QA release', () => {
   let id: number;
   let note: number;

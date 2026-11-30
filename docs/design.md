@@ -82,7 +82,7 @@ answering) or **ok**.
   done), `read_at`, `data_as_of`, `target_reason` (0027), `undone_at` and `undo_reason` (0028, a port of Tablets'
   0041, fix 30 Nov 2026: when the step was last undone, "Undo: weigh another lot", and the reason signed; every MMS
   weighing of the line made before `undone_at` is void: TrueBatch never takes it, MMS gives its material back to its
-  lot and the line is weighed again; this edition has no undo of a weighing step yet, so both read null). The target is
+  lot and the line is weighed again; the undo of a weighing step is a port of Tablets A7, 0029). The target is
   worked out in the app and kept in the
   insert-only `batch_requirement` (the latest row of a line counts) when it changes: at issue, after every action on
   the batch and once a minute for every unfinished batch (`server/dispense.ts`, the job of `server/late.ts`). Capsules
@@ -296,6 +296,12 @@ answering) or **ok**.
   time (T13 from a start timer to an end timer) is such a wait too: once skipped, its lower limit counts as met, the
   recorded duration and the upper limit are kept, and the result says "DEMO: wait skipped" (16 November 2026).
 - The second-person checker signs on their own device.
+- "Undo: weigh another lot" (port of Tablets A7, fix 1 Dec 2026): a weighing of a lot (a weigh or lubricant step of a
+  capsule master) is undone with a reason and a performed signature while no later step uses it (the next step of the
+  stage has nothing recorded, no other step's result was worked out from it). One insert-only step event 'undone'
+  (0029): the step is back in progress, its values stay in the record as undone and only what is recorded after counts.
+  material_use_v1 (0030) and reading_v1 (0031) leave the weighing out until it is signed done again;
+  batch_requirement_v1 tells MMS (`undone_at`, `undo_reason`).
 - Version 1: weights are typed (no balance connection). Since 29 Nov 2026 a plant whose MMS dispenses on its balances
   takes them from MMS ("Dispensing in MMS", Links).
 - PDF output as the Logbook does its exports.
