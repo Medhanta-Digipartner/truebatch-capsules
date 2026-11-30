@@ -9,6 +9,7 @@ import { batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviatio
 import type { LoadedBatch } from './routes/batches.js';
 import { pageFrame, plant, runs } from './pdf.js';
 import { plantText } from '../shared/plant-time.js';
+import { decimalsOf, defaultDecimals } from '../shared/templates/core.js';
 
 // A signature of the batch; `step` is the step instance of a step signature.
 export interface Signature { objectType: string; objectId: number; printedName: string; meaning: string; signedAt: Date; step: string | null }
@@ -42,6 +43,18 @@ export function valueText(v: Value | undefined, stockUnit?: string): string {
   return plantText(v, true);
 }
 /** The value at the end of a worked line ("… = 10.152 kg"). */
+/**
+ * Loop round 1 (30 Nov 2026): the formula table gives every quantity of a unit the same decimals (kg: 3). A weighing
+ * target is weighed to more decimals when small (0.02014 kg, values.ts toWeigh); zeros past the unit's decimals carry
+ * nothing and are left out ("0.200 kg", not "0.2000 kg" beside "6.030 kg").
+ */
+export const tableQuantity = (text: string) => {
+  const m = /^(-?\d+\.\d+) (\S+)$/.exec(text);
+  if (!m) return text;
+  let v = m[1]!;
+  while (decimalsOf(v) > defaultDecimals(m[2]!) && v.endsWith('0')) v = v.slice(0, -1);
+  return `${v} ${m[2]}`;
+};
 const endOf = (r: Stored) => (r.ok ? (typeof r.toWeigh === 'string' ? `${r.toWeigh} ${r.unit}` : /=\s*([^=;]+)$/.exec(r.shown)?.[1]?.trim() ?? `${r.value} ${r.unit}`) : '');
 // A formula line's role and place in words, never their keys (owner, 17 Nov 2026).
 const ROLE: Record<string, string> = { api: 'API', excipient: 'Excipient', solvent: 'Solvent' };
@@ -126,7 +139,7 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
         if (!net) return `${notYet('weighed')} · ${stepName(v)}`;
         // The target: the weighing's own, or the lubricant re-scaled to the actual granules.
         const target = v.results.target?.ok ? v.results.target : v.results.rescaled?.ok ? v.results.rescaled : undefined;
-        return `Lot ${valueText(v.values.lot)}: ${endOf(net)}${target ? ` (target ${endOf(target)})` : ''} · ${stepName(v)}`;
+        return `Lot ${valueText(v.values.lot)}: ${endOf(net)}${target ? ` (target ${tableQuantity(endOf(target))})` : ''} · ${stepName(v)}`;
       }).join('\n') || '—')];
   })));
 

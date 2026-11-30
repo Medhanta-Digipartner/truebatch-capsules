@@ -24,6 +24,6 @@ export const uniformityByWeight: Block = {
     { name: 'labelClaim', label: 'Label claim per capsule', kind: 'quantity', formulaField: 'labelClaim' },
   ],
   calcs: [
-    { name: 'acceptance', label: 'Content uniformity', template: 'T14', args: { method: 'weight variation', coating: '$coating', weights: { units: caps.map((c) => `$${c}`), combine: 'first minus rest' }, assay: '$assay', labelClaim: '$labelClaim' } },
+    { name: 'acceptance', label: 'Uniformity by weight, acceptance value', template: 'T14', args: { method: 'weight variation', coating: '$coating', weights: { units: caps.map((c) => `$${c}`), combine: 'first minus rest' }, assay: '$assay', labelClaim: '$labelClaim' } },
   ],
 };

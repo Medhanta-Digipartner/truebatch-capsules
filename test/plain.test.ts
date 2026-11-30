@@ -62,3 +62,11 @@ describe('rounding on older worked lines', () => {
     expect(withoutVerdict('4,920 packs rounded to 0 decimals = 4,920 packs')).toBe('4,920 packs');
   });
 });
+
+describe('the PDF formula table (loop round 1)', () => {
+  it('gives a weighing target the decimals of its unit unless the extra ones carry a figure', async () => {
+    const { tableQuantity } = await import('../server/batch-record.js');
+    expect(['0.2000 kg', '6.030 kg', '0.02014 kg', '0.02010 kg', '12 kg', '1.52 g'].map(tableQuantity))
+      .toEqual(['0.200 kg', '6.030 kg', '0.02014 kg', '0.0201 kg', '12 kg', '1.52 g']);
+  });
+});
