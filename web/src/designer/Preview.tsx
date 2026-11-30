@@ -70,7 +70,7 @@ export function Preview({ doc: raw }: { doc: MasterDoc }) {
       <div className="card">
         <h2>Theoretical quantities and yields</h2>
         <dl className="details">
-          <dt>Core batch weight</dt><dd>{core?.ok ? grouped(core.shown) : '—'}</dd>
+          <dt>Fill batch weight</dt><dd>{core?.ok ? grouped(core.shown) : '—'}</dd>
           {coated && <><dt>Coated batch weight</dt><dd>{coated.ok ? grouped(coated.shown) : coated.message}</dd></>}
           {yields.map((y, i) => <Fragment key={i}><dt>Yield of {y.stage}: theoretical</dt><dd className={y.ok ? '' : 'error'}>{y.text}</dd></Fragment>)}
         </dl>
