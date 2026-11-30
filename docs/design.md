@@ -82,8 +82,19 @@ answering) or **ok**.
   done), `read_at`, `data_as_of`, `target_reason` (0027), `undone_at` and `undo_reason` (0028, a port of Tablets'
   0041, fix 30 Nov 2026: when the step was last undone, "Undo: weigh another lot", and the reason signed; every MMS
   weighing of the line made before `undone_at` is void: TrueBatch never takes it, MMS gives its material back to its
-  lot and the line is weighed again; the undo of a weighing step is a port of Tablets A7, 0029). The target is
-  worked out in the app and kept in the
+  lot and the line is weighed again; the undo of a weighing step is a port of Tablets A7, 0029). Dispensing ahead
+  (port of Tablets, 1 Dec 2026): MMS publishes the lot it picked for a line before the batch record has one
+  (`report.dispense_lot_pick_v1`: `pick_id`, `batch_number`, `line_key`, the material, `lot_number`, `picked_by`,
+  `picked_at`, `product`, `pick_reason`, `change_reason`), read through the MMS link (this product's rows, the batch
+  number without case). For a weighing step whose target depends on its lot, not signed and with no lot yet, the
+  server records the standing pick (the latest of the line) in the batch record: one insert-only `value` event without
+  a person (`mmsPick` in its payload, `db/migrations/0032`), the lot read from MMS with its certificate values as any
+  lot is, shown "Lot … picked in MMS by … at …"; the target is then worked out for it and published with
+  `target_lot_number`. A new `pick_id` of the line (a changed pick, which MMS allows only while the line has no
+  weighing) replaces a lot recorded from an earlier pick. While a pick stands, another lot recorded here is refused
+  (MMS's pick rules: change the pick in MMS); after an undo the standing pick is taken again. A pick that cannot be used
+  (not released, expired, another material) is not recorded; why is the line's `target_reason`. No pick view TrueBatch
+  may read, or MMS down: the lot is picked here as before. The target is worked out in the app and kept in the
   insert-only `batch_requirement` (the latest row of a line counts) when it changes: at issue, after every action on
   the batch and once a minute for every unfinished batch (`server/dispense.ts`, the job of `server/late.ts`). Capsules
   only (packing does not migrate it). MMS publishes each weighing (`report.dispense_v1`: lot, container, gross, tare,
