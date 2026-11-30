@@ -25,3 +25,20 @@ export const coatingSuspension: Block = {
     { name: 'appearanceCheck', label: 'Appearance', template: 'C4', args: { question: 'Suspension even, no lumps, passed through the screen', answers: ['$appearance'], expected: ['yes'] } },
   ],
 };
+
+// Loop round 2 (1 Dec 2026, CAP-DCL75): an enteric or other coating made of several materials (a polymer, its
+// plasticiser such as triethyl citrate, an anti-tacking agent such as talc): the optional plasticiser and anti-tack
+// quantities count in the solids with the polymer, as the drug-layering suspension's binder and other material do.
+// New masters use version 2; version 1 stays for the masters and batches that use it.
+export const coatingSuspension2: Block = {
+  ...coatingSuspension, version: 2,
+  instruction: 'Add the solvent shown to the vessel and start the stirrer. Add the plasticiser and the anti-tacking agent (if the master names them), then add the coating powder or polymer slowly. Stir for the time shown, then pass the suspension through the screen. Use it within its hold time.',
+  settings: [
+    { name: 'powder', label: 'Coating powder or polymer quantity', kind: 'quantity' },
+    { name: 'plasticiser', label: 'Plasticiser (e.g. triethyl citrate)', kind: 'quantity', optional: true },
+    { name: 'antiTack', label: 'Anti-tacking agent (e.g. talc)', kind: 'quantity', optional: true },
+    ...coatingSuspension.settings.filter((s) => s.name !== 'powder'),
+  ],
+  calcs: coatingSuspension.calcs.map((c) => (c.name !== 'makeUp' ? c : { ...c, args: { mode: 'w/w', dry: [{ name: 'coating powder', quantity: '$powder' },
+    { name: 'plasticiser', quantity: '$plasticiser?' }, { name: 'anti-tacking agent', quantity: '$antiTack?' }], targetSolids: '$targetSolids', unit: 'kg' } })),
+};

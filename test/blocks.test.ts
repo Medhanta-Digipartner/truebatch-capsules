@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findBlock } from '../shared/blocks/index.js';
 import { blockProblems } from '../shared/blocks/format.js';
+import { dryWords } from '../shared/blocks/dry.js';
 import { doneProblems, evaluate, openSteps, parseKey, type StepEvent, type Value } from '../shared/engine/index.js';
 import { readValue } from '../shared/engine/values.js';
 import { fitsType } from '../shared/engine/picks.js';
@@ -82,6 +83,36 @@ describe('the standard capsule blocks', () => {
     const r = evaluate(using('layering-suspension', NEW.find((x) => x[0] === 'layering-suspension')![1]), [], { stage: 0, sub: 1, step: 0, round: 1 }, {}).makeUp;
     // (0.100 + 0.020) kg at 20 % solids: 0.480 kg of solvent
     expect(r).toMatchObject({ ok: true, value: '0.48', unit: 'kg', shown: expect.stringContaining('0.100 kg drug') });
+  });
+
+  it('a coating suspension (version 2) counts its optional plasticiser and anti-tacking agent in the solids (loop round 2, CAP-DCL75)', () => {
+    const settings = { powder: { formula: 'x' }, plasticiser: '0.010 kg', antiTack: '0.050 kg', targetSolids: '20 %', tolerance: '1.0', mixTimeLimit: minutes };
+    const doc = using('coating-suspension', settings);
+    doc.stages[0]!.steps[0]!.block.version = 2;
+    expect(blockProblems(findBlock({ id: 'coating-suspension', version: 2 })!)).toEqual([]);
+    expect(checks(doc).map((p) => p.message)).toEqual([]);
+    // (0.100 + 0.010 + 0.050) kg at 20 % solids: 0.640 kg of solvent
+    const r = evaluate(doc, [], { stage: 0, sub: 1, step: 0, round: 1 }, {}).makeUp;
+    expect(r).toMatchObject({ ok: true, value: '0.64', unit: 'kg', shown: expect.stringMatching(/0\.010 kg plasticiser.*0\.050 kg anti-tacking agent/) });
+    // Without them it is the powder alone, as version 1.
+    const { plasticiser: _p, antiTack: _a, ...bare } = settings;
+    const one = using('coating-suspension', bare);
+    one.stages[0]!.steps[0]!.block.version = 2;
+    expect(evaluate(one, [], { stage: 0, sub: 1, step: 0, round: 1 }, {}).makeUp).toMatchObject({ ok: true, value: '0.4', unit: 'kg' });
+  });
+
+  it('a drying step of pellets says pellets and the Wurster; of granules, the dryer (loop round 2, TC260013)', () => {
+    const dry = findBlock({ id: 'dry', version: 1 })!;
+    const label = (b: typeof dry) => b.fields.find((f) => f.name === 'machine')!.label;
+    const granules = { steps: [{ block: { id: 'granulate' } }, { block: { id: 'dry' } }] };
+    const pellets = { steps: [{ block: { id: 'pellet-coat' } }, { block: { id: 'dry' } }] };
+    expect(dryWords(dry, granules)).toBe(dry);
+    expect(dryWords(dry, granules, { type: 'Fluid bed dryer' })).toBe(dry);
+    expect(dryWords(dry, pellets).instruction).toBe('Dry the pellets in the Wurster (or rotor processor), take a sample and record the loss on drying.');
+    expect(label(dryWords(dry, pellets))).toBe('Wurster or rotor processor');
+    const w = dryWords(dry, granules, { code: 'EQ-WUR-01', type: 'Wurster coater' });
+    expect([w.instruction, label(w)]).toEqual(['Dry the pellets in the Wurster, take a sample and record the loss on drying.', 'Wurster']);
+    expect(label(dryWords(dry, pellets, { type: 'Rotor processor' }))).toBe('Rotor processor');
   });
 
   it('pellets: a Wurster coater or a rotor processor dries and layers them; the pellet coat has no pan or capsule words (loop round 1)', () => {

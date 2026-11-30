@@ -16,7 +16,7 @@ import { metalCheck } from './metal-check.js';
 import { softgelDry } from './softgel-dry.js';
 import { softgelDryWater } from './softgel-dry-water.js';
 import { softgelEncapsulate } from './softgel-encapsulate.js';
-import { coatingSuspension } from './coating-suspension.js';
+import { coatingSuspension, coatingSuspension2 } from './coating-suspension.js';
 import { contentUniformity } from './content-uniformity.js';
 import { densityFlow } from './density-flow.js';
 import { disintegration } from './disintegration.js';
@@ -62,7 +62,7 @@ export type { Block, BlockField, BlockSetting } from './format.js';
 // In the order of a process: dispensing and preparation, granulation and blending, gel mass, filling or encapsulation,
 // drying, banding, the capsule tests, coating and sorting, then the steps of any stage.
 export const BLOCKS: readonly Block[] = [
-  weigh, charge, sift, binderSolution, coatingSuspension, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieve, lubricate,
+  weigh, charge, sift, binderSolution, coatingSuspension, coatingSuspension2, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieve, lubricate,
   subBatchCombine, blendUniformity, densityFlow, sieveAnalysis, gelMass, capsuleFill, capsuleFillNet, softgelEncapsulate, softgelDry, softgelDryWater, dryObserve, capsuleBand,
   disintegration, uniformityByWeight, contentUniformity, sprayCoat, pelletCoat, polishPrint, checkweigh, metalCheck, check,
   checkObserve, qaSample, stageYield, capsuleReconciliation, lineClearance,

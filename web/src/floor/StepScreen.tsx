@@ -8,6 +8,7 @@ import {
 import { Alerts } from './BatchScreen.js';
 import { deviationText, exceptionText } from '../../../shared/engine/release.js';
 import { packWords } from '../../../shared/blocks/finished-goods.js';
+import { dryWords } from '../../../shared/blocks/dry.js';
 import { FieldInput, type InProcessPicks, type QcPick } from './Fields.js';
 import { DemoSkip } from './DemoSkip.js';
 import { ReasonDialog } from './ReasonDialog.js';
@@ -62,8 +63,8 @@ function settingsText(doc: BatchDetail['master']['doc'], block: Block, st: Step,
 export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: BatchDetail; blocks: Block[]; row: StepRow; now: number; reload: (b?: boolean) => Promise<void> }) {
   const doc = d.master.doc;
   const st = stepOf(doc, row.key);
-  const block = packWords(blockOf(blocks, st)!, doc.pack);
   const stage = doc.stages[row.key.stage]!;
+  const block = dryWords(packWords(blockOf(blocks, st)!, doc.pack), stage, row.values.machine);
   const base = `/api/batches/${d.batch.id}/steps/${row.id}`;
   const title = stepTitle(doc, blocks, st);
   const [history, setHistory] = useState<History | null>(null);

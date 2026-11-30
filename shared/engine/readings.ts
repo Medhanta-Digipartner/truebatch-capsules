@@ -37,5 +37,8 @@ function limitOf(b: Block, field: string): Pick<ReadingParameter, 'limitSetting'
 
 /** Every number field of the blocks a capsule master may use, in block order. */
 export function readingParameters(): ReadingParameter[] {
-  return blocksFor(false).flatMap((b) => b.fields.filter((f) => f.kind === 'number').map((f) => ({ block: b.id, field: f.name, label: f.label, ...limitOf(b, f.name) })));
+  // A newer version of a block with the same number fields lists them once (loop round 2: coating suspension version 2).
+  const out = new Map<string, ReadingParameter>();
+  for (const b of blocksFor(false)) for (const f of b.fields.filter((x) => x.kind === 'number')) out.set(`${b.id}/${f.name}`, { block: b.id, field: f.name, label: f.label, ...limitOf(b, f.name) });
+  return [...out.values()];
 }
