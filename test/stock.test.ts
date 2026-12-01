@@ -14,6 +14,7 @@ import { pack, packing } from './packing-fixture.js';
 let t: TestApp;
 let provider: Sql;
 let MMS = '';
+let SIB = '';
 const cookies: Record<string, string> = {};
 const item = (itemId: string, c: string, name: string) => ({ itemId, code: c, name, version: 1, active: true });
 const P = (...codes: string[]) => codes.map((c) => `truebatch_capsules_packing.${c}` as const);
@@ -33,14 +34,22 @@ beforeAll(async () => {
         ('CTN-2', 'material', 'pm-ctn', 'PM-103', 'approved', '2099-01-31', 'QC-26-203', 1000, 'nos', 300);
       grant usage on schema ${MMS} to ${PACKING_APP_ROLE};
       grant select on all tables in schema ${MMS} to ${PACKING_APP_ROLE};`);
+    // Loop round 3: another TrueBatch product (Tablets Packing) and its live material_use_v1.
+    SIB = `${db.schema}_tbp`;
+    await db.owner.unsafe(`
+      create schema ${SIB};
+      create table ${SIB}.material_use_v1 (batch_number text, lot_number text, quantity numeric, unit text, from_mms boolean);
+      grant usage on schema ${SIB} to ${PACKING_APP_ROLE};
+      grant select on all tables in schema ${SIB} to ${PACKING_APP_ROLE};`);
     provider = connect(TEST_DATABASE_URL, { role: PACKING_APP_ROLE, link: true });
-    return links({ mms: provider }, { mms: MMS });
+    return links({ mms: provider }, { mms: MMS }, [{ product: 'truebatch_packing', sql: provider, schema: SIB }]);
   }, PACKING);
   t.master.products_.push({ ...item('pk-1', 'PK-001', 'Examplol 100 mg capsules, 10 x 10 blister'), strength: '100 mg', dosageForm: 'capsule' },
     { ...item('prd-1', 'PRD-001', 'Examplol 100 mg capsules'), strength: '100 mg', dosageForm: 'capsule' });
   for (const m of packing().pack!.materials) t.master.materials_.push({ ...item(m.materialItemId, m.code, m.name), category: 'packing', unit: m.unit === 'units' ? 'nos' : m.unit });
   t.master.equipment_.push({ ...item('ln-1', 'BL-01', 'Blister line 1'), kind: 'equipment', type: 'blister line', room: 'PK-01' },
-    { ...item('ln-2', 'BL-02', 'Blister line 2'), kind: 'equipment', type: 'blister line', room: 'PK-02' });
+    { ...item('ln-2', 'BL-02', 'Blister line 2'), kind: 'equipment', type: 'blister line', room: 'PK-02' },
+    { ...item('ln-3', 'BL-03', 'Blister line 3'), kind: 'equipment', type: 'blister line', room: 'PK-03' });
   for (const [name, perms] of Object.entries({ author: P('master.author'), issuer: P('batch.issue'), op1: P('batch.operate'), chk1: P('batch.check'), qa1: P('qa.release') })) {
     await seedUser(t.owner, name, perms);
     cookies[name] = (await login(t.app, name)).cookie;
@@ -48,7 +57,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await provider?.end();
-  await t.owner.unsafe(`drop schema if exists ${MMS} cascade`);
+  await t.owner.unsafe(`drop schema if exists ${MMS} cascade; drop schema if exists ${SIB} cascade`);
   await t.close();
 });
 
@@ -171,6 +180,42 @@ describe('a packing material lot is not issued beyond what MMS shows available',
     const pick = async (q = '') => ((await as('op1', 'GET', `/api/mms/lots?material=pm-ctn${q}`)).json() as Lots).lots.map((l) => [l.lotNumber, l.left]);
     expect(await pick()).toEqual([['CTN-0', '10'], ['CTN-1', '600'], ['CTN-OLD', null]]);
     expect(await pick(`&batch=${third}&step=${CARTON}`)).toEqual([['CTN-1', '600'], ['CTN-2', '300'], ['CTN-OLD', null], ['CTN-0', '10']]);
+  });
+
+  it('loop round 3 (1 Dec 2026, a lot at −0.428 kg): every TrueBatch product\'s live use counts, and two products issuing the last stock of a lot cannot both pass', async () => {
+    // 1000 nos in MMS; Tablets Packing has used 545 (MMS has not read it yet), and 300 it took through MMS dispensing
+    // (already off MMS's stock: not counted again). 455 are left for this product.
+    await t.owner.unsafe(`insert into ${MMS}.lot_v1 (lot_number, kind, material_master_id, material_code, status, expiry_date, qc_report_ref, stock, unit)
+        values ('CTN-R', 'material', 'pm-ctn', 'PM-103', 'approved', '2099-01-31', 'QC-26-205', 1000, 'nos');
+      insert into ${SIB}.material_use_v1 values ('TP260015', 'CTN-R', 545, 'nos', false), ('TP260015', 'ctn-r', 300, 'nos', true)`);
+    const fourth = await batch('ln-3');
+    expect((await as('op1', 'POST', `/api/batches/${fourth}/steps/${CARTON}/start`)).statusCode).toBe(200);
+    expect((await record(fourth, { lot: 'CTN-R', issued: '456', matches: 'yes' })).json()).toMatchObject({ error: 'not_in_stock', problems: [
+      'Lot CTN-R has 455 nos available in MMS (1000 nos in stock less 0 nos already used in TrueBatch Capsules Packing and 545 nos in the other TrueBatch products): 456 nos cannot be taken from it. Take at most 455 nos, or another lot.'] });
+    type Lots = { lots: { lotNumber: string; left: string | null }[] };
+    expect(((await as('op1', 'GET', `/api/mms/lots?material=pm-ctn&batch=${fourth}&step=${CARTON}`)).json() as Lots).lots.find((l) => l.lotNumber === 'CTN-R')?.left).toBe('455');
+    // The race: Tablets Packing is booking the last 455 under MMS's lock of the lot when this product issues 455 too.
+    const other = await t.owner.reserve();
+    try {
+      await other`select pg_advisory_lock(hashtextextended('medhanta-lot:ctn-r', 0))`;
+      let settled = false;
+      const mine = record(fourth, { lot: 'CTN-R', issued: '455', matches: 'yes' }).then((r) => { settled = true; return r; });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(settled).toBe(false);   // waits for the other product's issue
+      await t.owner.unsafe(`insert into ${SIB}.material_use_v1 values ('TP260016', 'CTN-R', 455, 'nos', false)`);
+      await other`select pg_advisory_unlock(hashtextextended('medhanta-lot:ctn-r', 0))`;
+      expect((await mine).json()).toMatchObject({ error: 'not_in_stock', problems: [
+        'Lot CTN-R has 0 nos available in MMS (1000 nos in stock less 0 nos already used in TrueBatch Capsules Packing and 1000 nos in the other TrueBatch products): 455 nos cannot be taken from it. Take another lot.'] });
+    } finally {
+      other.release();
+    }
+    // The other product's link down: MMS's own figure and this product's use only (as before), never an error.
+    await t.owner.unsafe(`revoke select on all tables in schema ${SIB} from ${PACKING_APP_ROLE}`);
+    try {
+      expect((await record(fourth, { lot: 'CTN-R', issued: '455', matches: 'yes' })).statusCode).toBe(200);
+    } finally {
+      await t.owner.unsafe(`grant select on all tables in schema ${SIB} to ${PACKING_APP_ROLE}`);
+    }
   });
 
   it('round 2 (1 Dec 2026): the pick list leaves out lots with nothing left and puts those that cannot cover the need last, else in MMS\'s order', () => {
