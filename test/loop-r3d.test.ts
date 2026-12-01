@@ -27,6 +27,8 @@ describe('loop round 3 (Capsules): display', () => {
     // The formula table's batch quantity to the decimals of the weighing target (port of Tablets, round 3 Liquids item 16; before weighing at least 4 significant figures).
     expect(batchQuantityText({ ok: true, value: '0.12', unit: 'kg', shown: '' } as never, 6)).toBe('0.120000 kg');
     expect(batchQuantityText({ ok: true, value: '0.12', unit: 'kg', shown: '' } as never)).toBe('0.1200 kg');
+    // A non-weighed solvent line shows fixed decimals (no sub-one significant-figure bump): 0.850, not 0.8500 (loop round 6, formula table).
+    expect(batchQuantityText({ ok: true, value: '0.85', unit: 'kg', shown: '' } as never, 3, true)).toBe('0.850 kg');
   });
 
   it('roller compaction results in the order of the block, whatever order the record keeps them in', () => {
