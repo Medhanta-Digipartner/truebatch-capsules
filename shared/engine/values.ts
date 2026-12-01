@@ -2,7 +2,7 @@
  * Recorded values and the results of the block's calculations. Every GMP number comes from the templates library:
  * this file only picks the inputs (fields, settings, earlier steps, formula lines) and calls the templates.
  */
-import { Dec, decimalsOf, findUnit, roundedText, type Outcome, type Q, type ResultValue } from '../templates/index.js';
+import { centreDecimalsOf, Dec, decimalsOf, findUnit, roundedText, type Outcome, type Q, type ResultValue } from '../templates/index.js';
 import { findBlock, type Block, type BlockField } from '../blocks/index.js';
 import type { FormulaLine, HEADER_VALUES, Limit, MasterDoc, Pack, SettingValue, Step } from '../master/schema.js';
 import { callTemplate } from './templates.js';
@@ -18,10 +18,13 @@ export type Stored = ({ ok: true; value: string; unit: string; shown: string; ch
 export const store = (o: Outcome<object>): Stored => JSON.parse(JSON.stringify(o)) as Stored;
 // A result passed on as an input: its full value, written with at least 3 decimals for the worked line (only zeros
 // are added, nothing is rounded); a whole count (capsules, packs) stays whole: "4920 packs", not "4920.000 packs".
-const exact = (v: Dec | string, unit: string): Q => {
+// min: the fewest decimals (3; round 3 Liquids item 16: a small batch quantity carried into an adjustment at 4 significant
+// figures, "0.03000 kg × 100 ÷ 99.301 %", as the formula table and the target show it, not "0.030 kg").
+const exactAt = (v: Dec | string, unit: string, min = 3): Q => {
   const d = new Dec(v);
-  return { value: d.toFixed(findUnit(unit)?.kind === 'count' && d.isInteger() ? 0 : Math.max(d.decimalPlaces(), 3)), unit };
+  return { value: d.toFixed(findUnit(unit)?.kind === 'count' && d.isInteger() ? 0 : Math.max(d.decimalPlaces(), min)), unit };
 };
+const exact = (v: Dec | string, unit: string): Q => exactAt(v, unit);
 const asQ = (r: Stored): Q | undefined => (r.ok ? exact(r.value, r.unit) : undefined);
 /**
  * Loop round 2 (1 Dec 2026): the figure a result's worked line ends with, when it is the value exactly ("12.500 kg −
@@ -194,7 +197,7 @@ export function lineField(line: FormulaLine, field: 'labelClaim', label: string)
 }
 
 const capsules = (doc: MasterDoc) => `${doc.header.batchSize} capsules`;
-const perBatch = (mg: string, doc: MasterDoc) => callTemplate('T8', { mode: 'per unit', perUnit: `${mg} mg`, count: capsules(doc), unit: 'kg' });
+const perBatch = (mg: string, doc: MasterDoc, decimals?: number) => callTemplate('T8', { mode: 'per unit', perUnit: `${mg} mg`, count: capsules(doc), unit: 'kg', ...(decimals === undefined ? {} : { decimals }) });
 
 /** The pack facts a packing block's calculations read as "$pack.name" (shared/blocks/format.ts PACK_FACTS). */
 export function packFacts(p: Pack): Record<string, string> {
@@ -237,6 +240,12 @@ export function lineQuantity(doc: MasterDoc, events: readonly StepEvent[], here:
   const shown: string[] = [];
   const next = (o: Outcome<object>) => { if (q.ok) shown.push(q.shown); q = o; };
   const a = adjusted ? line.adjust : undefined;
+  // Round 3 Liquids item 16 ("… = 0.030 kg; then … 0.030 kg × 100 ÷ 99.301 %" beside "target 0.03021 kg"): a small batch
+  // quantity that is adjusted further is shown at 4 significant figures in each part, as the formula table and the target
+  // show it (display only: the value is the same).
+  const min = q.ok && q.unit === 'kg' && a && (a.salt || a.potency || a.content || a.overage || a.compensates?.length) ? centreDecimalsOf(new Dec(q.value), 3) : 3;
+  if (min > 3) q = perBatch(line.mgPerCapsule, doc, min);
+  const exact = (v: Dec | string, unit: string) => exactAt(v, unit, min);
   const certificate = (k: string) => values[k] as Q | undefined;
   if (a?.salt && q.ok) next(callTemplate('T11', { quantity: exact(q.value, q.unit), from: a.salt.from, to: a.salt.to, unit: 'kg' }));
   if (a?.potency && q.ok) {
