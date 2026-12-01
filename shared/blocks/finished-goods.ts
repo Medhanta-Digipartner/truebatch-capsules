@@ -39,5 +39,9 @@ export const finishedGoods: Block = {
 export function packWords(b: Block, pack?: { materials: readonly { kind: string }[] } | null): Block {
   if (b.id !== 'finished-goods' || !pack || pack.materials.some((m) => m.kind === 'carton')) return b;
   const label: Record<string, string> = { packs: 'Good packs in finished cartons or shippers', cartons: 'Finished cartons or shippers' };
-  return { ...b, fields: b.fields.map((f) => (label[f.name] ? { ...f, label: label[f.name]! } : f)) };
+  // Loop round 4 (B8): one block object per block, so the step screen's effects keyed on it run once.
+  const out = shippers.get(b) ?? { ...b, fields: b.fields.map((f) => (label[f.name] ? { ...f, label: label[f.name]! } : f)) };
+  shippers.set(b, out);
+  return out;
 }
+const shippers = new WeakMap<Block, Block>();

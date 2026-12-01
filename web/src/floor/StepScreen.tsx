@@ -98,13 +98,14 @@ export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: Bat
   const place = block.gmp === 'line-clearance' ? block.fields.find((f) => f.kind === 'room' || f.kind === 'machine') : undefined;
   const placeId = place && (row.values[place.name] as { itemId?: string } | undefined)?.itemId;
   const [prev, setPrev] = useState<{ of: string; text: string | null } | null>(null);
+  const asksPrevious = block.fields.some((f) => f.name === 'previous');
   useEffect(() => {
-    if (!placeId || !block.fields.some((f) => f.name === 'previous')) return;
+    if (!placeId || !asksPrevious) return;
     let live = true;
     void api<{ previous: { text: string } | null }>('GET', `/api/batches/${d.batch.id}/previous-use?item=${encodeURIComponent(placeId)}`)
       .then((r) => live && setPrev({ of: placeId, text: r.previous?.text ?? null }), () => {});
     return () => { live = false; };
-  }, [placeId, d.batch.id, block]);
+  }, [placeId, d.batch.id, asksPrevious]);
   const previous = prev && prev.of === placeId ? prev.text : null;
   const deviationPicks = useLinked<{ number: string; title: string | null }>(`/api/batches/${d.batch.id}/deviations`, 'deviations');
   const lotField = block.fields.find((f) => f.kind === 'lot');
@@ -171,11 +172,14 @@ export function StepScreen({ me, d, blocks, row, now, reload }: { me: Me; d: Bat
     void api<History>('GET', `${base}/events`).then((h) => live && setHistory(h), () => {});
     return () => { live = false; };
   }, [base, last]);
+  // Loop round 4 (B8): keyed on what the step picks (strings), not on the block object, so master data is read once.
+  const picksRoom = block.fields.some((f) => f.kind === 'machine' || f.kind === 'room');
+  const picksMachine = block.fields.some((f) => f.kind === 'machine');
   useEffect(() => {
-    if (!block.fields.some((f) => f.kind === 'machine' || f.kind === 'room')) return;
+    if (!picksRoom) return;
     void api<PickItem[]>('GET', '/api/master/rooms').then((room) => setMd((p) => ({ ...p, room })), () => {});
-    if (block.fields.some((f) => f.kind === 'machine')) void api<PickItem[]>('GET', '/api/master/equipment').then((machine) => setMd((p) => ({ ...p, machine })), () => {});
-  }, [block]);
+    if (picksMachine) void api<PickItem[]>('GET', '/api/master/equipment').then((machine) => setMd((p) => ({ ...p, machine })), () => {});
+  }, [picksRoom, picksMachine]);
   // What each machine or room field offers: as the server accepts it (shared/engine/picks.ts), and while the Logbook
   // is linked only what the Logbook has; an empty picker says what is left out and why.
   const logbook = useLogbookItems(block.fields.some((f) => f.kind === 'machine' || f.kind === 'room'));

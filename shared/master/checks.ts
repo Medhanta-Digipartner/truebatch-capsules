@@ -89,6 +89,15 @@ export function masterChecks(doc: MasterDoc): Problem[] {
         const wrong = !why && unit !== undefined ? unitKindProblem(block, name, st.settings, unit) : null;
         if (wrong) error(`${p}.settings.${name}`, wrong, 'TC-01');
       }
+      // Loop round 4 (F7, TC-13): a step other than the weighing (a solution or suspension) that takes a line adjusted at
+      // dispensing as written records the standard quantity, not what was weighed and charged: take the weighed quantity.
+      if (block.gmp !== 'weighing') for (const bs of block.settings) {
+        const v = st.settings[bs.name];
+        const line = bs.kind === 'quantity' && !bs.formulaField && typeof v === 'object' && 'formula' in v && !v.adjusted ? doc.formula.find((l) => l.key === v.formula) : undefined;
+        const a = line?.adjust;
+        const how = a && [a.potency && 'potency', a.content && 'content', a.salt && 'salt factor', a.overage && 'overage', a.compensates?.length && 'compensating'].filter(Boolean).join(', ');
+        if (how) out.push({ level: 'warning', path: `${p}.settings.${bs.name}`, rule: 'TC-13', message: `${bs.label} takes ${line!.name} as written in the formula, but ${line!.name} is adjusted when it is weighed (${how}): the record would show the standard quantity, not the quantity weighed and charged. Take the weighed quantity instead: under "An earlier step", the net weight of its weighing` });
+      }
       // A temperature recorded with optional limits left empty is recorded without a check (the disintegration
       // medium at 37 ± 2 °C, an inlet or forming temperature): a warning, so the author sets them or leaves them knowingly.
       for (const c of block.calcs) {

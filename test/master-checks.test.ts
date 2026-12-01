@@ -112,6 +112,15 @@ describe('master checks', () => {
     expect(after((d) => { d.formula[3]!.mgPerCapsule = '80.0'; d.formula[6]!.mgPerCapsule = '9.0'; d.header.coatedWeightMg = '259.0'; })).toEqual([]);
   });
 
+  it('TC-13: a suspension that takes a line adjusted at dispensing as written is warned: take the weighed quantity (loop round 4, F7)', () => {
+    const minutes = { low: '10', high: '30', unit: 'min' };
+    const add = (drug: object) => (d: MasterDoc) => { d.stages[1]!.steps.splice(2, 0, { ...step(d, 'granulation', 'weigh-api'), key: 'susp', critical: false,
+      block: { id: 'layering-suspension', version: 1 }, settings: { drug, targetSolids: '20 %', tolerance: '1.0', mixTimeLimit: minutes } } as never); };
+    expect(after(add({ formula: 'api' }))).toEqual(['warning TC-13 stages[1].steps[2].settings.drug: Drug (API) suspended takes Examplol as written in the formula, but Examplol is adjusted when it is weighed (potency): the record would show the standard quantity, not the quantity weighed and charged. Take the weighed quantity instead: under "An earlier step", the net weight of its weighing']);
+    expect(after(add({ ref: 'granulation/weigh-api/net' }))).toEqual([]);
+    expect(after(add({ formula: 'pvp' }))).toEqual([]);
+  });
+
   it('TC-13 adjustment settings the templates library refuses are errors (same basis, overage, salt factor)', () => {
     expect(errors((d) => {
       d.formula[0]!.adjust = { salt: { from: { name: 'base', mw: '383.4' }, to: { name: 'sodium sesquihydrate', mw: '432.4', hydrateOrSolvate: true } }, potency: { basis: 'anhydrous' } };

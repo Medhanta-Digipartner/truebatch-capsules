@@ -115,6 +115,19 @@ describe('the standard capsule blocks', () => {
     expect(label(dryWords(dry, pellets, { type: 'Rotor processor' }))).toBe('Rotor processor');
   });
 
+  it('the step screen gets the same block for the same step on every render (loop round 4, B8: endless master-data fetch)', async () => {
+    const { packWords } = await import('../shared/blocks/finished-goods.js');
+    const dry = findBlock({ id: 'dry', version: 1 })!;
+    // A new stage and machine object on every render (as the page builds them) still gives the same block object.
+    const pellets = () => ({ steps: [{ block: { id: 'pellet-coat' } }, { block: { id: 'dry' } }] });
+    expect(dryWords(dry, pellets())).toBe(dryWords(dry, pellets()));
+    expect(dryWords(dry, pellets(), { type: 'Wurster coater' })).toBe(dryWords(dry, pellets(), { code: 'EQ-WUR-01', type: 'Wurster coater' }));
+    expect(dryWords(dry, pellets(), { type: 'Wurster coater' })).not.toBe(dryWords(dry, pellets()));
+    const fg = findBlock({ id: 'finished-goods', version: 1 })!;
+    const bottles = () => ({ materials: [{ kind: 'bottle' }, { kind: 'shipper' }] });
+    expect(packWords(fg, bottles())).toBe(packWords(fg, bottles()));
+  });
+
   it('pellets: a Wurster coater or a rotor processor dries and layers them; the pellet coat has no pan or capsule words (loop round 1)', () => {
     const wurster = { code: 'EQ-WUR-01', type: 'Wurster coater' };
     const rotor = { code: 'EQ-ROT-01', type: 'Rotor processor' };

@@ -26,9 +26,17 @@ export function dryWords(b: Block, stage: { steps: readonly { block: { id: strin
   if (!pellets) return b;
   const [label, inThe] = type === null ? ['Wurster or rotor processor', 'Wurster (or rotor processor)'] : type.includes('wurster') ? ['Wurster', 'Wurster']
     : type.includes('rotor') ? ['Rotor processor', 'rotor processor'] : ['Dryer', 'dryer'];
-  return {
+  // Loop round 4 (B8): the same words give the same block object, so the step screen's effects keyed on it run once.
+  const of = worded.get(b) ?? new Map<string, Block>();
+  worded.set(b, of);
+  const known = of.get(label);
+  if (known) return known;
+  const out: Block = {
     ...b,
     instruction: `Dry the pellets in the ${inThe}, take a sample and record the loss on drying.`,
     fields: b.fields.map((f) => (f.name === 'machine' ? { ...f, label } : f)),
   };
+  of.set(label, out);
+  return out;
 }
+const worded = new WeakMap<Block, Map<string, Block>>();
