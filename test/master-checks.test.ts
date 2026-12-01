@@ -243,6 +243,18 @@ describe('calculation checks', () => {
       .toEqual({ ok: false, message: 'The weight-variation method is not allowed for soft capsules with a suspension, emulsion or gel fill. Test content uniformity on individual units' });
   });
 
+  it('TC-14 (loop round 3, B5): weight variation is refused at master time when the drug is under 25 mg or 25 % of the fill', () => {
+    const ubw = (labelClaim: unknown): Change => (d) => {
+      d.stages[2]!.steps.splice(1, 0, { key: 'uniformity', block: { id: 'uniformity-by-weight', version: 1 }, checker: true, waitForCheck: false, critical: false,
+        settings: { coating: 'hard capsule', labelClaim } as never, flow: { kind: 'none' } });
+    };
+    // 30 mg in a 250.0 mg fill: 12.0 % of the unit.
+    expect(errors(ubw('30 mg'))).toEqual(['error TC-14 stages[2].steps[1].settings.coating: Uniformity by weight variation is not allowed here: it needs at least 25 mg of drug making up at least 25 % of the capsule fill (Ph. Eur. 2.9.40, USP <905>); here 30 mg in 250.0 mg (12.0 %). Use content uniformity on individual capsules instead']);
+    expect(errors(ubw('20 mg'))[0]).toMatch(/here 20 mg in 250\.0 mg \(8\.0 %\)/);
+    expect(errors(ubw('62.5 mg'))).toEqual([]);
+    expect(errors(ubw('100 mg'))).toEqual([]);
+  });
+
   it('calculation check ⛔ a liquid make-up the templates refuse is shown on its step before any batch (T17)', () => {
     const solution = (targetSolids: string): Change => (d) => {
       d.stages[0]!.steps[1] = { key: 'stir', block: { id: 'binder-solution', version: 1 }, checker: true, waitForCheck: false, critical: false, flow: { kind: 'none' },

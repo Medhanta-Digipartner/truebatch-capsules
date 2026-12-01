@@ -174,6 +174,23 @@ function capsuleChecks(doc: MasterDoc, error: (path: string, message: string, ru
     const unit = t.settings.coating;
     if (unit === 'hard capsule' && soft) error(`${path}.settings.coating`, 'The dosage unit "hard capsule" does not fit a soft gelatin shell', 'TC-14');
     if (unit === 'soft capsule, solution fill' && doc.header.shellType && !soft) error(`${path}.settings.coating`, 'The dosage unit "soft capsule, solution fill" does not fit a hard shell', 'TC-14');
+    // Loop round 3 (B5): weight variation needs at least 25 mg of drug making up at least 25 % of the unit (Ph. Eur.
+    // 2.9.40 / USP <905>), the same rule T14 applies on the floor; said here, before a master no batch can sign.
+    if (unit === 'hard capsule') {
+      const v = t.settings.labelClaim;
+      const line = v && typeof v === 'object' && 'formula' in v ? doc.formula.find((l) => l.key === v.formula) : undefined;
+      const units = [{ name: '', claim: typeof v === 'string' ? v : line?.labelClaim, fill: doc.header.fillWeightMg },
+        ...(line ? (doc.header.otherStrengths ?? []).map((s) => ({ name: ` (${s.name})`, claim: s.labelClaim, fill: s.fillWeightMg })) : [])];
+      for (const s of units) {
+        const q = quantityOf(s.claim);
+        if (!q || q.u.kind !== 'mass' || !s.fill || !new Dec(s.fill).isPositive()) continue;
+        const mg = q.v.times(q.u.factor).times(1000);
+        const share = mg.div(s.fill).times(100);
+        if (mg.lt(25) || share.lt(25)) {
+          error(`${path}.settings.coating`, `Uniformity by weight variation is not allowed here${s.name}: it needs at least 25 mg of drug making up at least 25 % of the capsule fill (Ph. Eur. 2.9.40, USP <905>); here ${s.claim} in ${s.fill} mg (${share.toFixed(1, Dec.ROUND_HALF_UP)} %). Use content uniformity on individual capsules instead`, 'TC-14');
+        }
+      }
+    }
   }
 }
 
@@ -290,7 +307,7 @@ function formulaSums(doc: MasterDoc, error: (path: string, message: string) => v
 const SALT_WORD = /\b(hydrochloride|hcl|hydrobromide|sodium|potassium|calcium|magnesium|zinc|maleate|fumarate|hemifumarate|succinate|tartrate|besylate|besilate|mesylate|mesilate|citrate|phosphate|sulfate|sulphate|acetate|bromide|chloride|nitrate|lactate|gluconate|tosylate|oxalate|malate|carbonate|oxide)\b/i;
 const HERBAL = /\b(extracts?|herbs?|herbal|botanical|churna|tincture|oleoresin)\b|\b(leaf|leaves|roots?|rhizomes?|bark|seeds?|fruits?|flowers?)\s+powder\b/i;
 const WET = /\b(wet|cake|damp|solvent-wet)\b/i;
-const AID = /\b(polyethylene|camphor|menthol|thymol|ammonium (bi)?carbonate|processing aid)\b/i;
+const AID = /\b(polyethylene(?!\s*(glycol|oxide))|camphor|menthol|thymol|ammonium (bi)?carbonate|processing aid)\b/i;
 const SIZE = /\b(d\s?\(?0?\.?[159]0?\)?|d10|d50|d90|dv\d+|particle size|surface area|polymorph|crystal form)\b/i;
 const RATIO = /\d+(\.\d+)?\s*(:\s*\d+(\.\d+)?|%(\s*w\/w)?)/;
 

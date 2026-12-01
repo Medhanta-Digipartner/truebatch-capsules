@@ -58,6 +58,11 @@ export const tableQuantity = (text: string) => {
   return `${v} ${m[2]}`;
 };
 const endOf = (r: Stored) => (r.ok ? (typeof r.toWeigh === 'string' ? `${r.toWeigh} ${r.unit}` : /=\s*([^=;]+)$/.exec(r.shown)?.[1]?.trim() ?? `${r.value} ${r.unit}`) : '');
+/**
+ * Loop round 3 (1 Dec 2026, "0.120000 kg (target 0.120 kg)" beside "Target quantity: 0.1200 kg"): a weighing in one style,
+ * the decimals it was weighed with (its balance's readability): the target as the step shows and checks it (toWeigh).
+ */
+export const dispensedText = (net: Stored, target: Stored | undefined) => `${endOf(net)}${target ? ` (target ${endOf(target)})` : ''}`;
 // A formula line's role and place in words, never their keys (owner, 17 Nov 2026).
 const ROLE: Record<string, string> = { api: 'API', excipient: 'Excipient', solvent: 'Solvent' };
 const PLACE: Record<string, string> = { intragranular: 'intragranular', extragranular: 'extragranular', binder: 'binder solution', coating: 'coating' };
@@ -97,6 +102,8 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
 
   const record = doc.pack ? 'Packing record' : 'Batch record';
   // A batch QA terminated: said at the top and in the decisions.
+  // Loop round 3: a banded capsule's band is in the coating place; the header says banded, not coated.
+  const banded = (d: typeof doc) => d.stages.some((s) => s.steps.some((t) => t.block.id === 'capsule-band'));
   const ended = batchEvents.find((b) => b.payload.terminated);
   const endedText = ended && terminatedText(ended, plant);
   // What a terminated batch never did is not "yet" to come (owner 16 Nov 2026).
@@ -110,7 +117,7 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
       doc.pack ? [th('Pack'), small(`${doc.pack.type}, ${doc.pack.unitsPerPack} capsules per pack, ${doc.pack.packsPerCarton} packs per carton; ${doc.pack.destination}${doc.pack.mrp ? `, MRP Rs. ${doc.pack.mrp}` : ''}`),
         th('Bulk'), small(`${doc.pack.bulkCode} · batch ${valueText(facts?.values.bulk)} · ${valueText(facts?.values.capsules)} issued · line ${valueText(facts?.values.line)}${facts?.results.expiry?.ok ? ` · ${facts.results.expiry.shown}` : ''}`),
         th('Master version'), small(`version ${r.versionNo}`)]
-        : [th('Batch size'), small(`${Number(h.batchSize).toLocaleString('en-IN')} capsules`), th('Fill weight per capsule'), small(`${h.fillWeightMg} mg${h.coatedWeightMg ? ` (coated ${h.coatedWeightMg} mg)` : ''}`), th('Master version'), small(`version ${r.versionNo}`)],
+        : [th('Batch size'), small(`${Number(h.batchSize).toLocaleString('en-IN')} capsules`), th('Fill weight per capsule'), small(`${h.fillWeightMg} mg${h.coatedWeightMg ? ` (${banded(doc) ? 'banded' : 'coated'} ${h.coatedWeightMg} mg)` : ''}`), th('Master version'), small(`version ${r.versionNo}`)],
       [th('Issued'), small(`${r.issuedByName}, ${plant(r.batch.issuedAt)}`), th('Times'), small('plant time (IST)'), th('Changed values'), small('marked CHANGED; the original is struck through, with the reason', { color: RED })],
     ] }, layout: 'lightHorizontalLines' },
     ...(endedText ? [small(endedText, { bold: true, color: RED, margin: [0, 6, 0, 0] })] : []),
@@ -145,7 +152,7 @@ export function batchRecordDoc(r: RecordInput, by: string, printedAt = new Date(
         if (!net) return `${notYet('weighed')} · ${stepName(v)}`;
         // The target: the weighing's own, or the lubricant re-scaled to the actual granules.
         const target = v.results.target?.ok ? v.results.target : v.results.rescaled?.ok ? v.results.rescaled : undefined;
-        return `Lot ${valueText(v.values.lot)}: ${endOf(net)}${target ? ` (target ${tableQuantity(endOf(target))})` : ''} · ${stepName(v)}`;
+        return `Lot ${valueText(v.values.lot)}: ${dispensedText(net, target)} · ${stepName(v)}`;
       }).join('\n') || '—')];
   })));
 
@@ -282,9 +289,20 @@ function certificateText(s: Source | undefined): string {
 
 /** The worked calculation lines, with the limits and pass or fail; a count of the step's material in master data's name
  *  for it (nos for units), as its recorded values and the floor's worked lines. */
+/**
+ * Loop round 3 (1 Dec 2026, roller compaction "finished, gap, fines, force, screen …"): the results in the block's order
+ * of calculations, as the step screen shows them (a stored record keeps its keys in another order); a result that is not
+ * a calculation (a target from the settings) keeps its place.
+ */
+export function inCalcOrder<T>(block: Block, results: Readonly<Record<string, T>>): [string, T][] {
+  const all = Object.entries(results);
+  const rank = (n: string) => block.calcs.findIndex((c) => c.name === n);
+  const calcs = all.filter(([n]) => rank(n) >= 0).sort(([a], [b]) => rank(a) - rank(b));
+  return all.map((e) => (rank(e[0]) >= 0 ? calcs.shift()! : e));
+}
 function resultLines(block: Block, st: Step, v: StepView, who: (id: number | null) => string, terminated: boolean, stockUnit?: string): Content[] {
   const label = (name: string) => block.calcs.find((c) => c.name === name)?.label ?? block.settings.find((s) => s.name === name)?.label ?? name;
-  const out: Content[] = Object.entries(v.results).flatMap(([name, r]) => {
+  const out: Content[] = inCalcOrder(block, v.results).flatMap(([name, r]) => {
     if (!r.ok) return [small(`${label(name)}: ${r.message}`, { color: RED })];
     const checks = checksOf(r);
     // A round whose stop check is not reached yet is not out of limits: the rounds go on.
