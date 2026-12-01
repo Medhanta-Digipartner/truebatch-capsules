@@ -6,7 +6,7 @@ import { findBlock, type Block } from '../shared/blocks/index.js';
 import { packWords } from '../shared/blocks/finished-goods.js';
 import { dryWords } from '../shared/blocks/dry.js';
 import { materialLines, type Step } from '../shared/master/schema.js';
-import { batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviationNumber, deviationText, fieldLabel, handFields, lateItems, lineQuantity, notYetText, cutShort, terminatedText, TERMINATED_STATE, openSteps, PROVIDER_NAME, deviationStatusWords, stepTitle, unitName, headline, limitOf, withoutVerdict, statusWords, CERTIFICATE, handWhy, perPackText, trainingOf, trainingText, trainingTyped, skillText, bulkCheckedText, bulkNotCheckedText, bulkOpenText, qcReportText, roomLines, ROOM_CLEARANCE, type BulkDeviations, type DeviationStatus, type EventKind, type Source, type Stored, type StepView, type Value } from '../shared/engine/index.js';
+import { batchView, deviations, exceptions, exceptionText, NOTE_EVENTS, deviationNumber, deviationText, fieldLabel, handFields, lateItems, lineQuantity, notYetText, cutShort, terminatedText, TERMINATED_STATE, openSteps, PROVIDER_NAME, deviationStatusWords, stepTitle, unitName, headline, limitOf, withoutVerdict, statusWords, CERTIFICATE, handWhy, perPackText, trainingOf, trainingText, trainingTyped, skillText, bulkCheckedText, bulkNotCheckedText, bulkOpenText, qcReportText, requestWords, roomLines, ROOM_CLEARANCE, type BulkDeviations, type DeviationStatus, type EventKind, type Source, type Stored, type StepView, type Value } from '../shared/engine/index.js';
 import type { LoadedBatch } from './routes/batches.js';
 import { pageFrame, plant, runs } from './pdf.js';
 import { plantText } from '../shared/plant-time.js';
@@ -272,7 +272,7 @@ function valueLines(block: Block, v: StepView, who: (id: number | null) => strin
 // A LIMS pick says so first (round 42: "from LIMS in-process report IPR…", the report, its analysis and request).
 // Round 43: a step started before LIMS in-process requests says so ("BY HAND: started before LIMS in-process requests").
 const sourceText = (s: Source | undefined) => (!s ? '' : s.from === 'hand' ? ` (BY HAND: ${handWhy(s)})`
-  : ` (${s.from === 'lims' ? 'from ' : ''}${plantText(s.shown, true)})`);
+  : ` (${s.from === 'lims' ? 'from ' : ''}${plantText(s.from === 'lims' ? requestWords(s.shown) : s.shown, true)})`);
 
 // A certificate value from MMS: its basis and report, without the value said again ("· as is, MMS report QC/RM/26/1171").
 function certificateText(s: Source | undefined): string {
