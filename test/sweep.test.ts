@@ -15,6 +15,8 @@ const minutes = { low: '10', high: '12', unit: 'min' };
 const weights = { meanLimit: { low: '170.0', high: '180.0', unit: 'mg' }, weightBand: '7.5', weightOuterBand: '15.0' };
 // Every setting of every block that has settings, optional ones too.
 const SETTINGS: Record<string, Step['settings']> = {
+  // Loop round 5: Sieve or mill version 2 (the master sets the screen size; version 1 has no setting).
+  'sieve@2': { screen: '2.0 mm' },
   weigh: { target: { formula: 'x', adjusted: true }, tolerance: '0.5' },
   charge: { material: { formula: 'x' } },
   sift: { sieve: '40 mesh (425 µm)' },

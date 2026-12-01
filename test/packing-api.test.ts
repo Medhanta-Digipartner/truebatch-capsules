@@ -397,6 +397,8 @@ describe('a packing batch from a released bulk batch', () => {
     const [relAt] = await t.owner<{ at: Date }[]>`select at from batch_events where batch_id = ${id} and kind = 'released'`;
     expect(await t.owner.unsafe(`select released_at, released_by from ${t.schema}_report.packing_batch_v1 where coded_batch_number = 'TB260001'`))
       .toEqual([{ released_at: relAt!.at, released_by: 'QA1' }]);
+    // Loop round 5: the CoA QC approved it with, for MMS's FG lot (lot_v1.qc_report_ref).
+    expect((await t.owner.unsafe(`select coa_number from ${t.schema}_report.packing_batch_v1 where coded_batch_number = 'TB260001'`))[0]!.coa_number).toBe('QC-26-0101');
     // For the Logbook: the line used, as TrueBatch Capsules publishes its machines. For MMS: the packing materials issued,
     // per lot, in the material's unit, as TrueBatch Capsules publishes what it dispensed.
     const batchNo = (await loadBatch(t.sql, id))!.batch.batchNo;
@@ -439,8 +441,8 @@ describe('a packing batch from a released bulk batch', () => {
     // Nor who released it: null until QA releases.
     expect(await t.owner.unsafe(`select distinct released_at, released_by from ${t.schema}_report.packing_batch_v1 where coded_batch_number = 'TB260004'`))
       .toEqual([{ released_at: null, released_by: null }]);
-    expect((await cols('packing_batch_v1')).split(', ').slice(-6)).toEqual(['shippers numeric', 'good_quantity numeric', 'good_unit text', 'yield_percent numeric',
-      'released_at timestamp with time zone', 'released_by text']);
+    expect((await cols('packing_batch_v1')).split(', ').slice(-7)).toEqual(['shippers numeric', 'good_quantity numeric', 'good_unit text', 'yield_percent numeric',
+      'released_at timestamp with time zone', 'released_by text', 'coa_number text']);
   });
 
   it('pull, don\'t type: the capsules issued are what is left of the bulk batch\'s good capsules (batch_fact_v1.good_quantity) less what other packing batches were issued; a part issue may be typed, more is refused', async () => {

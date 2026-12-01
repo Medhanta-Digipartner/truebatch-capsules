@@ -31,7 +31,7 @@ import { rollerCompact } from './roller-compact.js';
 import { polishPrint } from './polish-print.js';
 import { qaSample } from './qa-sample.js';
 import { sieveAnalysis } from './sieve-analysis.js';
-import { sieve } from './sieve.js';
+import { sieve, sieveV1 } from './sieve.js';
 import { sift } from './sift.js';
 import { sprayCoat } from './spray-coat.js';
 import { pelletCoat } from './pellet-coat.js';
@@ -63,7 +63,7 @@ export type { Block, BlockField, BlockSetting } from './format.js';
 // In the order of a process: dispensing and preparation, granulation and blending, gel mass, filling or encapsulation,
 // drying, banding, the capsule tests, coating and sorting, then the steps of any stage.
 export const BLOCKS: readonly Block[] = [
-  weigh, charge, sift, binderSolution, coatingSuspension, coatingSuspension2, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieve, lubricate,
+  weigh, charge, sift, binderSolution, coatingSuspension, coatingSuspension2, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieveV1, sieve, lubricate,
   subBatchCombine, blendUniformity, densityFlow, sieveAnalysis, gelMass, capsuleFill, capsuleFillNet, softgelEncapsulate, softgelDry, softgelDryWater, dryObserve, capsuleBand,
   disintegration, uniformityByWeight, contentUniformity, sprayCoat, pelletCoat, polishPrint, checkweigh, metalCheck, check,
   checkObserve, qaSample, stageYield, capsuleReconciliation, lineClearance,
@@ -78,4 +78,9 @@ export const blocksFor = (packing: boolean) => BLOCKS.filter((b) => GENERAL_BLOC
 
 export function findBlock(ref: { id: string; version: number }): Block | undefined {
   return BLOCKS.find((b) => b.id === ref.id && b.version === ref.version);
+}
+
+/** The latest version of a block (loop round 5: Sieve or mill version 2); a new master step takes it. */
+export function latestBlock(id: string): Block | undefined {
+  return BLOCKS.filter((b) => b.id === id).reduce<Block | undefined>((a, b) => (a && a.version > b.version ? a : b), undefined);
 }

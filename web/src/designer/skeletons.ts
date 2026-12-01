@@ -7,7 +7,7 @@
 // person. A new master names no dispensing rooms: the author picks them (Header.tsx). A stage starts with the rooms it
 // usually runs in, by the demo's area names (filling, then polishing and sorting in an inspection room); a stage whose rooms differ from plant to plant (a binder solution, a
 // preparation, blending) is left for the author: the master check asks for its rooms (TC-11).
-import { findBlock } from '../../../shared/blocks/index.js';
+import { findBlock, latestBlock } from '../../../shared/blocks/index.js';
 import { Dec } from '../../../shared/templates/index.js';
 import type { MasterDoc, Pack, SettingValue, Stage, Step } from '../../../shared/master/schema.js';
 import { stepFrom } from './model.js';
@@ -109,7 +109,7 @@ export function skeletonStages(id: string, h: Header): Stage[] {
     key: p.key, name: p.name, kind: p.kind ?? 'normal', roomTypes: p.rooms ?? [], machineTypes: [], role: p.role, uses: p.uses ?? [],
     ...(p.produces ? { produces: { name: p.produces[0], holdHours: p.produces[1] } } : {}),
     steps: [{ block: 'line-clearance' }, ...p.steps].reduce<Step[]>((steps, sp) => {
-      const block = findBlock({ id: sp.block, version: 1 })!;
+      const block = latestBlock(sp.block)!;
       const base = stepFrom(block, steps.map((t) => t.key));
       const settings = Object.fromEntries(Object.entries({ ...base.settings, ...sp.settings?.(h) }).filter(([, v]) => v !== ''));
       return [...steps, { ...base, ...(sp.key ? { key: sp.key } : {}), ...(sp.name ? { name: sp.name } : {}), settings,
