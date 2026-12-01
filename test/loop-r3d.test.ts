@@ -3,7 +3,7 @@ import { rollerCompact } from '../shared/blocks/roller-compact.js';
 import { evaluate } from '../shared/engine/values.js';
 import { headline } from '../shared/engine/plain.js';
 import { masterChecks } from '../shared/master/checks.js';
-import { dispensedText, inCalcOrder } from '../server/batch-record.js';
+import { batchQuantityText, dispensedText, inCalcOrder } from '../server/batch-record.js';
 import { capsule, ev } from './engine-fixture.js';
 
 // Loop round 3 (Capsules, 1 Dec 2026): display items of TC260016 / TC260018.
@@ -24,6 +24,9 @@ describe('loop round 3 (Capsules): display', () => {
     expect(headline(r.target!)).toBe('0.120000 kg');
     expect(r.netCheck).toMatchObject({ check: { shown: expect.stringMatching(/^0\.120000 kg is 0\.0 % from 0\.120000 kg \(target\)/) } });
     expect(dispensedText(r.net!, r.target)).toBe('0.120000 kg (target 0.120000 kg)');
+    // The formula table's batch quantity to the decimals of the weighing target (port of Tablets, round 3 Liquids item 16; before weighing at least 4 significant figures).
+    expect(batchQuantityText({ ok: true, value: '0.12', unit: 'kg', shown: '' } as never, 6)).toBe('0.120000 kg');
+    expect(batchQuantityText({ ok: true, value: '0.12', unit: 'kg', shown: '' } as never)).toBe('0.1200 kg');
   });
 
   it('roller compaction results in the order of the block, whatever order the record keeps them in', () => {
