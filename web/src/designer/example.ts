@@ -47,6 +47,26 @@ function defaults(doc: MasterDoc, si: number, ti: number): Record<string, Value>
     }
     out[f.name] = f.count ? vary(v, f.count).map((x) => ({ value: x, unit: unitOf(f) })) : { value: v, unit: unitOf(f) };
   }
+  // Screen round 2 Dec 2026 (D1): a capsule weighed full, then its shell (first minus rest) gets the master's weights
+  // (fill + shell, then the shell; a little spread between capsules), and a uniformity assay a likely result; the
+  // example values then give a result, not an error.
+  const fill = doc.header.fillWeightMg;
+  const shell = doc.header.shellWeightMg ?? (fill ? new Dec(fill).div(5).toFixed(1) : undefined);
+  for (const c of b.calcs) {
+    const a = c.args as Record<string, unknown>;
+    const w = (a.weights ?? a) as { units?: unknown; combine?: unknown };
+    if (fill && shell && w.combine === 'first minus rest' && Array.isArray(w.units)) {
+      const d = Math.max(fill.split('.')[1]?.length ?? 0, shell.split('.')[1]?.length ?? 0, 1);
+      w.units.forEach((u, i) => {
+        const f = b.fields.find((x) => `$${x.name}` === u);
+        if (!f || f.count !== 2 || unitOf(f) !== 'mg') return;
+        const full = new Dec(fill).times(new Dec(1).plus(new Dec((i % 5) - 2).div(400))).plus(shell).toFixed(d);
+        out[f.name] = [{ value: full, unit: 'mg' }, { value: new Dec(shell).toFixed(d), unit: 'mg' }];
+      });
+    }
+    const assay = c.template === 'T14' && typeof a.assay === 'string' ? b.fields.find((x) => `$${x.name}` === a.assay) : undefined;
+    if (assay?.kind === 'number' && unitOf(assay) === '%') out[assay.name] = { value: CERTIFICATE.assay!, unit: '%' };
+  }
   return out;
 }
 
