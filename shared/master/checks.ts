@@ -12,7 +12,7 @@ import { packingChecks } from './packing.js';
 import { neededKind, unitKindProblem, what as kindWords } from './kinds.js';
 import { isBalance } from '../engine/picks.js';
 import { ipcCodes } from '../engine/lims.js';
-import { lineWords, refWords, removedWords, stageWords, stepWords } from './refs.js';
+import { lineWords, refWords, stageWords, stepWords } from './refs.js';
 
 /** A warning the author answers: one of the options, with a reason when `needsReason`. */
 export interface Question { key: string; options: string[]; needsReason: boolean; answer?: Answer }
@@ -68,7 +68,7 @@ export function masterChecks(doc: MasterDoc): Problem[] {
     if (placed && !s.roomTypes.length) error(`${path}.roomTypes`, `Stage ${s.name}: choose the rooms this stage may run in (an area or a room of master data, in the stage settings)`, 'TC-11');
     for (const u of s.uses) {
       const pi = doc.stages.findIndex((x) => x.key === u);
-      if (pi < 0) error(`${path}.uses`, `${removedWords(u)} is no longer a stage: untick it under "Uses the intermediate of"`);
+      if (pi < 0) error(`${path}.uses`, `${stageWords(doc, u)} is no longer a stage: untick it under "Uses the intermediate of"`);
       else if (pi >= si) error(`${path}.uses`, `${stageWords(doc, u)} is not an earlier stage`);
       else if (!doc.stages[pi]!.produces) error(`${path}.uses`, `Stage ${doc.stages[pi]!.name} produces no intermediate`);
     }
@@ -99,6 +99,18 @@ export function masterChecks(doc: MasterDoc): Problem[] {
         const a = line?.adjust;
         const how = a && [a.potency && 'potency', a.content && 'content', a.salt && 'salt factor', a.overage && 'overage', a.compensates?.length && 'compensating'].filter(Boolean).join(', ');
         if (how) out.push({ level: 'warning', path: `${p}.settings.${bs.name}`, rule: 'TC-13', message: `${bs.label} takes ${line!.name} as written in the formula, but ${line!.name} is adjusted when it is weighed (${how}): the record would show the standard quantity, not the quantity weighed and charged. Take the weighed quantity instead: under "An earlier step", the net weight of its weighing` });
+      }
+      // Screen round part 3 (port of Tablets, 2 Dec 2026): a weighing of a line adjusted for the lot (or compensated by a
+      // filler) takes its adjusted quantity: the plain batch quantity would weigh it unadjusted, and its filler would
+      // make up for an adjustment that was never weighed.
+      if (WEIGHED_BLOCKS.includes(block.id) && !doc.pack) for (const bs of block.settings.filter((x) => x.kind === 'quantity' && !x.formulaField)) {
+        const v = st.settings[bs.name];
+        const line = typeof v === 'object' && v !== null && 'formula' in v && !v.adjusted ? doc.formula.find((l) => l.key === v.formula) : undefined;
+        const why = line && plainWhy(doc, line);
+        if (line && why) {
+          const where = `${s.name} › ${stepWords(doc, s, st.key)}`;
+          error(`${p}.settings.${bs.name}`, `${where}: the ${bs.label.toLowerCase()} is the plain batch quantity of ${line.name}, but ${why}: pick "${line.name}, adjusted for the lot" in ${where}`, 'TC-13');
+        }
       }
       // A temperature recorded with optional limits left empty is recorded without a check (the disintegration
       // medium at 37 ± 2 °C, an inlet or forming temperature): a warning, so the author sets them or leaves them knowingly.
@@ -272,7 +284,7 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
     if (a.potency && a.content) error(`formula[${i}].adjust`, 'A line is adjusted for potency (T9) or for content (T18), not both');
     for (const k of a.compensates ?? []) {
       if (k === l.key) error(`formula[${i}].adjust.compensates`, `${l.name} cannot compensate itself`);
-      else if (!doc.formula.some((x) => x.key === k)) error(`formula[${i}].adjust.compensates`, `${removedWords(k)} is no longer in the formula: untick it under Compensating filler`);
+      else if (!doc.formula.some((x) => x.key === k)) error(`formula[${i}].adjust.compensates`, `${lineWords(doc, k)} is no longer in the formula: untick it under Compensating filler`);
     }
     // Loop round 1 (30 Nov 2026, TC260012): a filler weighed before a line it makes up for works its target out from
     // that line's target only, and must be signed again once that line is weighed: weigh it after.
@@ -304,6 +316,19 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
   });
   formulaSums(doc, error);
   calculationChecks(doc, out);
+}
+
+// The weighing blocks (MMS dispenses for them, shared/engine/dispense.ts WEIGHED).
+const WEIGHED_BLOCKS = ['weigh', 'lubricate'];
+/** Why a formula line is weighed adjusted for the lot, in words; undefined when it has no adjustment. */
+function plainWhy(doc: MasterDoc, l: FormulaLine): string | undefined {
+  const a = l.adjust;
+  const own = !a ? undefined : a.potency ? "the line is adjusted for the lot's assay" : a.content ? "the line is adjusted for the lot's content"
+    : a.salt ? 'the line is adjusted by its salt factor' : a.overage ? 'the line has an overage'
+    : a.compensates?.length ? `the line compensates ${a.compensates.map((k) => lineWords(doc, k)).join(' and ')} (it makes up for the adjusted quantity)` : undefined;
+  const fillers = doc.formula.filter((f) => f.key !== l.key && f.adjust?.compensates?.includes(l.key)).map((f) => f.name);
+  const by = fillers.length ? `${fillers.join(' and ')} ${fillers.length > 1 ? 'compensate' : 'compensates'} its adjusted quantity` : undefined;
+  return own && by ? `${own} and ${by}` : own ?? by;
 }
 
 /** The first step that takes a line's adjusted quantity (its weighing), in master order, and where it is in words. */
