@@ -131,7 +131,7 @@ describe('master checks', () => {
       .toEqual(['error - formula[0].adjust: The overage 5.0 % is above the 3.0 % the master allows']);
     expect(errors((d) => { d.formula[0]!.adjust = { salt: { from: { name: 'base', mw: '383.4' }, to: { name: 'hemifumarate', mw: '0' } } }; }))
       .toEqual(['error - formula[0].adjust: Molecular weights must be more than zero']);
-    expect(after((d) => { d.formula[1]!.adjust = { compensates: ['nothing'] }; })).toEqual(['error - formula[1].adjust.compensates: No other formula line nothing to compensate']);
+    expect(after((d) => { d.formula[1]!.adjust = { compensates: ['nothing'] }; })).toEqual(['error - formula[1].adjust.compensates: nothing (removed) is no longer in the formula: untick it under Compensating filler']);
   });
 
   it('loop round 1: a compensating filler weighed before the line it makes up for is a warning', () => {
@@ -182,17 +182,17 @@ describe('master checks', () => {
 
   it('a reference to a field that does not exist, comes later, or is inside another sub-batch stage is an error', () => {
     const coat = (ref: string) => after((d) => { step(d, 'coating', 'coat').settings.coreWeight = { ref }; });
-    expect(coat('filling/fill/nothing')).toEqual(['error - stages[3].steps[0].settings.coreWeight: filling/fill/nothing: step fill has no field or calculation nothing']);
-    expect(coat('coating/yield/yield')).toEqual(['error - stages[3].steps[0].settings.coreWeight: coating/yield/yield comes later than this step']);
-    expect(coat('nowhere/x/y')).toEqual(['error - stages[3].steps[0].settings.coreWeight: nowhere/x/y: no such stage and step']);
+    expect(coat('filling/fill/nothing')).toEqual(['error - stages[3].steps[0].settings.coreWeight: Filling › 1. Fill capsules with periodic checks has no field or calculation nothing']);
+    expect(coat('coating/yield/yield')).toEqual(['error - stages[3].steps[0].settings.coreWeight: Coating › Stage yield › Yield comes later than this step']);
+    expect(coat('nowhere/x/y')).toEqual(['error - stages[3].steps[0].settings.coreWeight: nowhere (removed) › x › y is no longer in the master: pick another value']);
     expect(after((d) => { step(d, 'filling', 'yield').settings.theoretical = { ref: 'coating/coat/gain' }; }))
-      .toEqual(['error - stages[2].steps[1].settings.theoretical: coating/coat/gain comes later than this step']);
+      .toEqual(['error - stages[2].steps[1].settings.theoretical: Coating › Coat with periodic spray checks › Weight gain comes later than this step']);
   });
 
   it('unknown blocks, missing settings and stages used before they exist are errors; an unused preparation is a warning', () => {
     expect(after((d) => { step(d, 'granulation', 'mill').block.version = 9; })).toEqual(['error - stages[1].steps[5].block: No block sieve version 9']);
     expect(after((d) => { delete step(d, 'granulation', 'dry').settings.lodLimit; })).toEqual(['error - stages[1].steps[4].settings.lodLimit: LOD limit is not set']);
-    expect(after((d) => { d.stages[1]!.uses = ['coating']; })).toEqual(['warning - stages[0]: No stage uses the preparation Binder solution', 'error - stages[1].uses: coating is not an earlier stage']);
+    expect(after((d) => { d.stages[1]!.uses = ['coating']; })).toEqual(['warning - stages[0]: No stage uses the preparation Binder solution', 'error - stages[1].uses: Coating is not an earlier stage']);
   });
 });
 
