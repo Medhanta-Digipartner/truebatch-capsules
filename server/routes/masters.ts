@@ -6,7 +6,7 @@ import { parseId, requirePermission, type Permission, type SessionUser } from '.
 import { usableItem, type Master } from '../master.js';
 import { SignError, authenticateSigner, contentHash, sign, type Meaning } from '../signatures.js';
 import { BLOCKS } from '../../shared/blocks/index.js';
-import { blocking, masterChecks, type Problem } from '../../shared/master/checks.js';
+import { blocking, masterChecks, materialUnitChecks, type Problem } from '../../shared/master/checks.js';
 import { finenessChecks } from '../../shared/master/places.js';
 import { withItemNames } from '../../shared/master/refs.js';
 import { masterSchema, type MasterDoc, type MasterState } from '../../shared/master/schema.js';
@@ -141,12 +141,13 @@ export function masterRoutes(app: FastifyInstance, sql: Sql) {
 
 /**
  * Round 4 (API TA260015; every edition): the checks against master data the server makes too, so far the balance
- * fineness (shared/master/places.ts). Master data not answering: nothing is said (MMS checks the booth at weighing).
+ * fineness (shared/master/places.ts) and (P-10) each material's unit (shared/master/checks.ts materialUnitChecks). Master data not answering: nothing is said (MMS checks the booth at weighing).
  */
 async function masterDataChecks(app: FastifyInstance, doc: MasterDoc): Promise<Problem[]> {
   try {
-    const [equipment, rooms] = await Promise.all([app.master.equipment(), app.master.rooms()]);
-    return finenessChecks(doc, { equipment, rooms });
+    const [equipment, rooms, materials] = await Promise.all([app.master.equipment(), app.master.rooms(), app.master.materials()]);
+    // P-10: a material kept as a count (the shells in nos) is counted, never weighed.
+    return [...finenessChecks(doc, { equipment, rooms }), ...materialUnitChecks(doc, materials)];
   } catch { return []; }
 }
 

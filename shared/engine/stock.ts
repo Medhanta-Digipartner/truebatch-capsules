@@ -10,8 +10,14 @@ import type { Stored, Value } from './values.js';
 import type { StepView } from './batch.js';
 import type { Source } from './links.js';
 
-// The blocks whose material the other products read as used (material_use_v1 of both products).
-export const MATERIAL_USE = ['weigh', 'lubricate', 'pack-material-issue'];
+// The blocks whose material the other products read as used (material_use_v1 of both products). P-10: the empty
+// capsule shells issued by count (shell-issue) as a packing material is issued.
+export const MATERIAL_USE = ['weigh', 'lubricate', 'pack-material-issue', 'shell-issue'];
+// The issue steps by count, and the steps that count back what goes to stores unused (its field "returned").
+const COUNTED_ISSUE = ['pack-material-issue', 'shell-issue'];
+const COUNT_BACK = ['printed-reconciliation', 'pack-material-return', 'shell-reconciliation'];
+/** A step that issues its material by count (a packing material, or the counted empty capsule shells). */
+export const countedIssue = (blockId: string) => COUNTED_ISSUE.includes(blockId);
 
 type Q = { value: string; unit: string };
 const isQ = (v: Value | undefined): v is Q => typeof v === 'object' && !Array.isArray(v) && 'value' in v && 'unit' in v;
@@ -28,13 +34,14 @@ export function usedQuantity(doc: MasterDoc, st: Step, values: Record<string, Va
     const net = results.net;
     return net?.ok ? { value: net.value, unit: net.unit } : null;
   }
-  if (st.block.id !== 'pack-material-issue') return null;
+  if (!COUNTED_ISSUE.includes(st.block.id)) return null;
   const issued = values.issued;
   if (!isQ(issued)) return null;
   const rec = steps.find((v) => {
     const r = doc.stages[v.key.stage]?.steps[v.key.step];
     // Loop round 2 (1 Dec 2026): a material that is not printed is counted back in its own step (pack-material-return).
-    return (r?.block.id === 'printed-reconciliation' || r?.block.id === 'pack-material-return') && material(r) === material(st) && done(v);
+    // P-10: the empty capsule shells by their reconciliation (shell-reconciliation).
+    return !!r && COUNT_BACK.includes(r.block.id) && material(r) === material(st) && done(v);
   });
   const returned = rec?.values.returned;
   return isQ(returned) && returned.unit === issued.unit ? { value: new Dec(issued.value).minus(returned.value).toString(), unit: issued.unit } : issued;
@@ -220,7 +227,7 @@ export function lotLeftRefusal(lot: string, had: { left: Dec; stock: Dec; used: 
   return `Lot ${lot} has ${available} ${unit} available in MMS (${why}): `
     + `${want} ${unit} cannot be taken from it. ${available.gt(0) ? `Take at most ${available.plus(extra)} ${unit}, or another lot.` : 'Take another lot.'}`;
 }
-/** Of a step's values, the packing material's quantity issued as typed (D10), else null. */
+/** Of a step's values, the packing material's (or counted shells') quantity issued as typed (D10), else null. */
 export const issuedTyped = (values: Record<string, Value>): Q | null => (isQ(values.issued) ? { value: String(values.issued.value), unit: String(values.issued.unit) } : null);
 
 /** A quantity in the lot's unit, or null when its unit is not of the lot unit's kind. */

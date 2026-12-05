@@ -18,7 +18,7 @@ import { blocking, masterChecks } from '../../shared/master/checks.js';
 import type { MasterDoc } from '../../shared/master/schema.js';
 import { Dec } from '../../shared/templates/index.js';
 import {
-  ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, DEVIATION_DONE, LINK_OF, bulkRefusal, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, lotLeftRefusal, issuedTyped, issuedLots, bulkLeft, lotPickOrder, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
+  ACTIONS, BATCH_ACTIONS, NOTE_ACTIONS, NOTE_EVENTS, CERTIFICATE, DEVIATION_DONE, LINK_OF, bulkRefusal, MATERIAL_USE, batchRefusal, filedKey, inLotUnit, lotLeftRefusal, issuedTyped, countedIssue, issuedLots, bulkLeft, lotPickOrder, returnProblems, returnsOf, usedQuantity, usesOfLot, takenFromMms, stepLabel, stepPlace, stepTitle, handFields, isHand, batchView, doneProblems, limitedMissing, evaluate, lateItems, openSteps, parseKey, readValue, refusal, review, timers,
   trainingCheck, trainingTyped, undoRefusal, outOfLimitsChange, fieldLabel, coaText, resultText, inProcessText, isPick, keyId, labRequestId, labAsked, labTests, ipcCodes, currentValues, endsTheRounds, requestRound, type Training,
   anotherClearance, clearsRoom, roomLines, roomNotCleared, roomOfValue, chargeLots, chargeLotRefusal,
   type Action, type BatchAction, type BatchEvent, type BulkChecked, type BulkDeviation, type BulkIssue, type BulkDeviations, type DeviationStatus, type LinkState, type Source, type StageView, type Stored, type StepEvent, type StepKey, type StepView, type Timer, type Value,
@@ -563,7 +563,7 @@ async function stockProblem(app: FastifyInstance, tx: Tx, l: LoadedBatch, v: Ste
   const available = had.left;
   if (want.lte(available)) return null;
   // D10 (screen round 3 Dec 2026): said in the unit of the field typed, not the lot's.
-  return lotLeftRefusal(lot, had, unit, (st.block.id === 'pack-material-issue' ? issuedTyped(values) : null) ?? q, q, app.product.name);
+  return lotLeftRefusal(lot, had, unit, (countedIssue(st.block.id) ? issuedTyped(values) : null) ?? q, q, app.product.name);
 }
 
 /**

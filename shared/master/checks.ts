@@ -7,7 +7,7 @@ import { findBlock, type Block } from '../blocks/index.js';
 import { Dec, c1WithinLimits, findUnit, t10Compensating, t11SaltFactor, t2Total, t8BatchScaling, type Q } from '../templates/index.js';
 import { decimalsOf } from '../templates/core.js';
 import { evaluate, lineField, lineQuantity, QUANTITY } from '../engine/values.js';
-import { materialLines, PER_TABLET_HEADERS, type Answer, type FormulaLine, type Limit, type MasterDoc, type SettingValue } from './schema.js';
+import { materialLines, PER_TABLET_HEADERS, type Answer, type FormulaLine, type Limit, type MasterDoc, type SettingValue, type Step } from './schema.js';
 import { packingChecks } from './packing.js';
 import { neededKind, unitKindProblem, what as kindWords } from './kinds.js';
 import { isBalance } from '../engine/picks.js';
@@ -276,6 +276,7 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
     if (!sum.eq(h.shellWeightMg)) error('formula', `The shell lines add up to ${sum.toString()} mg per capsule, not the shell weight ${h.shellWeightMg} mg`, 'TC-01');
   }
   if (h.shellType && h.shellType !== 'soft gelatin' && shell.length > 1) error('formula', 'A hard capsule has one empty shell line', 'TC-01');
+  shellCountChecks(doc, error);
   if (doc.header.coatedWeightMg && new Dec(doc.header.coatedWeightMg).lt(doc.header.fillWeightMg)) error('header.coatedWeightMg', 'The coated weight is below the fill weight');
   if (doc.formula.some((l) => l.place === 'coating') && !doc.header.coatedWeightMg) error('header.coatedWeightMg', 'A coated product needs the theoretical coated weight');
   doc.formula.forEach((l, i) => {
@@ -320,6 +321,83 @@ function formulaChecks(doc: MasterDoc, out: Problem[], error: (path: string, mes
 
 // The weighing blocks (MMS dispenses for them, shared/engine/dispense.ts WEIGHED).
 const WEIGHED_BLOCKS = ['weigh', 'lubricate'];
+
+interface At { si: number; t: Step; path: string }
+const settingLines = (t: Step) => Object.values(t.settings).flatMap((v) => (typeof v === 'object' && v !== null && 'formula' in v ? [v.formula] : []));
+const materialOf = (t: Step) => { const m = t.settings.material; return typeof m === 'object' && m !== null && 'formula' in m ? m.formula : undefined; };
+
+/**
+ * P-10 (demo plant, 5 Dec 2026): empty hard capsule shells are counted, as they are bought, issued and reconciled
+ * (shell-issue, then shell-reconciliation of that issue), or weighed (weigh) when master data keeps them by weight. Only
+ * the empty hard shell line is issued by count; a counted issue is reconciled from its own issue; never both ways.
+ */
+function shellCountChecks(doc: MasterDoc, error: (path: string, message: string, rule?: string) => void): void {
+  const steps: At[] = doc.stages.flatMap((s, si) => s.steps.map((t, ti) => ({ si, t, path: `stages[${si}].steps[${ti}]` })));
+  const of = (id: string) => steps.filter((x) => x.t.block.id === id);
+  const soft = doc.header.shellType === 'soft gelatin';
+  for (const x of [...of('shell-issue'), ...of('shell-reconciliation')]) {
+    const line = doc.formula.find((l) => l.key === materialOf(x.t));
+    if (line && (line.place !== 'shell' || soft)) {
+      error(`${x.path}.settings.material`, soft ? 'A soft gel has no empty shells to count: its gel mass lines are weighed'
+        : `${line.name} is not the empty shell line: only the empty capsule shells are issued by count; the other materials are weighed`, 'TC-01');
+    }
+  }
+  for (const l of doc.formula.filter((f) => f.place === 'shell' && !soft)) {
+    const issues = of('shell-issue').filter((x) => materialOf(x.t) === l.key);
+    const weighed = steps.filter((x) => WEIGHED_BLOCKS.includes(x.t.block.id) && settingLines(x.t).includes(l.key));
+    if (issues.length && weighed.length) error(weighed[0]!.path, `${l.name} is issued by count and weighed too: count the shells (Issue the empty capsule shells) or weigh them, not both`, 'TC-01');
+    if (issues.length > 1) error(issues[1]!.path, `${l.name} is issued by count twice: one issue step, reconciled once`, 'TC-01');
+    if (issues.length && !of('shell-reconciliation').some((x) => materialOf(x.t) === l.key)) {
+      error(issues[0]!.path, `${l.name} is issued by count but has no reconciliation: add "Reconciliation of the empty capsule shells" after the filling`, 'TC-01');
+    }
+  }
+  for (const x of of('shell-reconciliation')) {
+    const v = x.t.settings.issued;
+    const [sk, tk, name] = (typeof v === 'object' && v !== null && 'ref' in v ? v.ref : '').split('/');
+    const at = steps.find((y) => doc.stages[y.si]!.key === sk && y.t.key === tk);
+    if (!at || at.t.block.id !== 'shell-issue' || name !== 'issued' || materialOf(at.t) !== materialOf(x.t)) {
+      error(`${x.path}.settings.issued`, 'The shells issued come from the issue step of the same shells (Issue the empty capsule shells: shells issued)', 'TC-01');
+    }
+  }
+}
+
+const MASS = ['kg', 'g', 'mg'];
+const COUNTS = ['nos', 'no', 'nos.', 'no.', 'units', 'unit', 'pcs', 'pc', 'pieces', 'each', 'ea', 'numbers'];
+/**
+ * P-10 (demo plant, 5 Dec 2026: shells PM-S001 kept in nos, weighed here in kg; MMS refused every weighing and the unit
+ * cannot change once MMS has the material): checked against master data's unit of each material, as the server reads
+ * it (server/routes/masters.ts masterDataChecks): a material kept as a count is never weighed (count the shells), and
+ * the counted shells are a material kept as a count. A material without a unit in master data is not judged.
+ */
+export function materialUnitChecks(doc: MasterDoc, materials: readonly { itemId: string; code: string; unit: string | null }[]): Problem[] {
+  if (doc.pack) return [];
+  const out: Problem[] = [];
+  const unitOf = (key: string) => {
+    const line = doc.formula.find((l) => l.key === key);
+    const m = line && materials.find((x) => x.itemId === line.materialItemId);
+    return line && m?.unit?.trim() ? { line, code: m.code, unit: m.unit.trim() } : undefined;
+  };
+  doc.stages.forEach((s, si) => s.steps.forEach((t, ti) => {
+    const path = `stages[${si}].steps[${ti}]`;
+    if (WEIGHED_BLOCKS.includes(t.block.id)) {
+      for (const key of new Set(settingLines(t))) {
+        const u = unitOf(key);
+        if (!u || !COUNTS.includes(u.unit.toLowerCase())) continue;
+        const shell = u.line.place === 'shell' && doc.header.shellType !== 'soft gelatin';
+        out.push({ level: 'error', path, rule: 'TC-01', message: `${u.code} ${u.line.name} is kept in ${u.unit} in master data (MMS counts its lots), but ${s.name} › ${stepWords(doc, s, t.key)} weighs it: `
+          + (shell ? 'count the shells instead, with "Issue the empty capsule shells (counted)" and "Reconciliation of the empty capsule shells"' : 'weigh a material kept by weight, or ask for its unit in master data to be a weight') });
+      }
+    }
+    if (t.block.id === 'shell-issue') {
+      const key = materialOf(t);
+      const u = key ? unitOf(key) : undefined;
+      if (u && MASS.includes(u.unit.toLowerCase())) {
+        out.push({ level: 'error', path, rule: 'TC-01', message: `${u.code} ${u.line.name} is kept in ${u.unit} in master data, but ${s.name} › ${stepWords(doc, s, t.key)} counts it: weigh the shells (Weigh a material), or keep them as a count (nos) in master data` });
+      }
+    }
+  }));
+  return out;
+}
 /** Why a formula line is weighed adjusted for the lot, in words; undefined when it has no adjustment. */
 function plainWhy(doc: MasterDoc, l: FormulaLine): string | undefined {
   const a = l.adjust;

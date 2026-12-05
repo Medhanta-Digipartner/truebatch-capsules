@@ -27,7 +27,8 @@ export function Preview({ doc: raw }: { doc: MasterDoc }) {
   const core = batchWeight(doc, doc.header.fillWeightMg);
   const coated = batchWeight(doc, doc.header.coatedWeightMg);
   const yields = doc.stages.flatMap((s, si) => s.steps.flatMap((t, ti) => {
-    if (findBlock(t.block)?.gmp !== 'yield') return [];
+    // P-10: a reconciliation without a theoretical quantity (the counted shells) is no stage yield.
+    if (findBlock(t.block)?.gmp !== 'yield' || !findBlock(t.block)!.settings.some((x) => x.name === 'theoretical')) return [];
     const v = t.settings.theoretical;
     // Screen round 2 Dec 2026 (D3): a header value (the batch size, a batch weight) shows its value with its name.
     if (v && typeof v === 'object' && 'header' in v) {

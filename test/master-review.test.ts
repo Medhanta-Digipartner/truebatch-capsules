@@ -255,3 +255,24 @@ describe('round 4: balance fineness in the server master check', () => {
     } finally { t.master.equipment_.splice(before); }
   });
 });
+
+// P-10 (demo plant, 5 Dec 2026): the shells were kept in nos in master data and MMS, weighed here in kg; MMS refused
+// every weighing. The server master check now reads each material's unit: a count is never weighed.
+describe('P-10: a material kept as a count in master data is never weighed', () => {
+  it('TC-01 weighing the shells kept in nos is an error in the check answer, with the way out (count them)', async () => {
+    const doc = placed(capsule());
+    doc.stages[1]!.steps.unshift({ key: 'weigh-shells', block: { id: 'weigh', version: 1 }, checker: true,
+      settings: { target: { formula: 'shell' }, tolerance: '0.5' } } as never);
+    const shells = t.master.materials_.find((m) => m.itemId === 'mat-shl')!;
+    const unit = (await draft(doc)).id;
+    const units = async () => ((await as('author', 'GET', `/api/master-versions/${unit}/checks`)).json() as { problems: { level: string; rule?: string; path: string; message: string }[] })
+      .problems.filter((p) => /in master data/.test(p.message));
+    try {
+      shells.unit = 'nos';
+      expect((await units()).map((p) => [p.level, p.rule, p.path, p.message])).toEqual([['error', 'TC-01', 'stages[1].steps[0]',
+        expect.stringMatching(/^MAT-008 Empty hard gelatin capsule size 1 is kept in nos in master data \(MMS counts its lots\), but Granulation › 1\. .* weighs it: count the shells instead/)]]);
+      shells.unit = 'kg';
+      expect(await units()).toEqual([]);
+    } finally { shells.unit = 'kg'; }
+  });
+});

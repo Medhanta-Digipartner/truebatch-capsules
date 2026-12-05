@@ -64,6 +64,9 @@ const SETTINGS: Record<string, Step['settings']> = {
   'stage-yield': { theoretical: { header: 'fillBatch' }, yieldLimit: pct('97.0', '100.5'), accountabilityLimit: pct('99.0', '100.5') },
   'capsule-reconciliation': { theoretical: { header: 'batchSize' }, meanWeight: '175.0 mg', yieldLimit: pct('97.0', '100.5'), accountabilityLimit: pct('99.0', '100.5') },
   'pack-material-issue': { material: { formula: 'foil' }, unit: 'm' },
+  // P-10: the counted empty capsule shells.
+  'shell-issue': { material: { formula: 'x' } },
+  'shell-reconciliation': { material: { formula: 'x' }, issued: '102000 units', accountabilityLimit: pct('99.5', '100.0') },
   'forming-check': { sealLimit: { low: '160', high: '190', unit: '°C' }, formLimit: { low: '110', high: '140', unit: '°C' } },
   'leak-test': { vacuumUnit: 'mbar', vacuumLimit: { low: '400', high: '600', unit: 'mbar' }, level: 'S-1', aql: '0' },
   'finished-goods': { meanWeight: { header: 'fillWeight' }, yieldLimit: pct('98.0', '100.5'), accountabilityLimit: pct('99.5', '100.5') },
