@@ -536,7 +536,7 @@ describe('TC-02 ASSURE: a new master version needs a QA-approved change control'
     expect(e!.payload.source.changeControl.shown).toMatch(/ASSURE names no product: QA checked that it covers PRD-001$/);
     const c = (products: string | null) => ({ number: 'CC', status: 'closed', title: null, qaApprovedAt: 'x', products });
     const prd = { productCode: 'FG-ATV20', productName: 'Atorvastatin calcium capsules 20 mg' };
-    expect([c('fg-atv20, FG-ATV40'), c('ATORVASTATIN CALCIUM CAPSULES 20 MG'), c('FG-ATV200'), c(' '), c(null)].map((x) => namesProduct(x, prd))).toEqual(['yes', 'yes', 'no', 'none', 'none']);
+    expect([c('fg-atv20, FG-ATV40'), c('ATORVASTATIN CALCIUM CAPSULES 20 MG'), c('FG-ATV200'), c(' '), c(null), c('none'), c(' None '), c('Not product-specific')].map((x) => namesProduct(x, prd))).toEqual(['yes', 'yes', 'no', 'none', 'none', 'none', 'none', 'none']);
   });
 
   it('TC-02 ASSURE down: the number is typed, and another person makes the version effective', async () => {
