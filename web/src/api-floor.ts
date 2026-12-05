@@ -31,7 +31,9 @@ export interface StepRow {
   // Owner 30 Nov 2026: the last line clearance of a stage worked in several rooms: the next room's clearance (its step id).
   anotherRoom?: string;
 }
-export interface TimerRow { id: string; kind: 'hold' | 'periodic' | 'minimum' | 'duration'; key: StepKey; label: string; from: string; at: string; state: 'running' | 'due soon' | 'due' | 'late'; skipped?: { person: number | null; at: string } }
+export interface TimerRow { id: string; kind: 'hold' | 'periodic' | 'minimum' | 'duration'; key: StepKey; label: string; from: string; at: string; state: 'running' | 'due soon' | 'due' | 'late'; skipped?: { person: number | null; at: string };
+  // A timer that ran over: the deviation notes written for it (their step-event ids).
+  notes?: number[] }
 export interface StageRow { index: number; key: string; name: string; open: boolean; blocked?: string; closed: boolean }
 export interface Deviation { note: number; step: string; reference: string; text: string; open: boolean; status?: string; closedAt?: string | null; filed?: boolean; typed?: boolean }
 /** Owner decision 20 Nov 2026: a deviation note without a number, closed here or sent to Deviations (shared/engine/release.ts). */
@@ -143,8 +145,9 @@ export function useLogbookItems(on: boolean): LogbookItems | null {
 }
 
 // ---- routes: #/ (My work), #/batch/12, #/batch/12/step/0.1.0.1, #/batch/12/approve, #/release (To review), #/release/12 ----
-export interface Route { batch?: number; step?: string; approve?: boolean; release?: number | 'list' }
+export interface Route { batch?: number; step?: string; approve?: boolean; release?: number | 'list'; all?: boolean }
 export function parseRoute(hash: string): Route {
+  if (/^#\/batches\/?$/.test(hash)) return { all: true };
   const r = /^#\/release(?:\/(\d+))?$/.exec(hash);
   if (r) return { release: r[1] ? Number(r[1]) : 'list' };
   const m = /^#\/batch\/(\d+)(?:\/(?:step\/([\d.]+)|(approve)))?$/.exec(hash);

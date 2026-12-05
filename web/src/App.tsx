@@ -6,6 +6,7 @@ import { BatchScreen } from './floor/BatchScreen.js';
 import { go, useRoute } from './api-floor.js';
 import { Masters } from './designer/Masters.js';
 import { ToReview } from './release/ToReview.js';
+import { AllBatches } from './floor/AllBatches.js';
 import { ReleaseScreen } from './release/ReleaseScreen.js';
 import { product } from './product.js';
 import { setServerTime } from './clock.js';
@@ -54,7 +55,8 @@ export function App() {
     return () => { window.removeEventListener('pointerdown', used); window.removeEventListener('keydown', used); };
   }, [refresh]);
   // A batch opened from another page (a batch just issued from the master records) shows on the floor screens.
-  useEffect(() => { if (route.batch) setPage('home'); }, [route.batch]);
+  // A batch or a release page is never under Master records (as in TrueBatch Tablets).
+  useEffect(() => { if (route.batch || release || route.all) setPage('home'); }, [route.batch, release, route.all]);
 
   if (me === undefined) return <>{banner}<main className="page">Loading…</main></>;
   if (me === null) return <>{banner}<Login /></>;
@@ -72,12 +74,13 @@ export function App() {
       <header className="bar">
         <span className="brand"><img className="brand-mark" src="/brand/capsules-mark.svg" alt="" /><span><b>{product.name}</b><small>by Medhanta</small></span></span>
         <nav>
-          <button className={page === 'home' && !route.batch && !release ? 'tab on' : 'tab'} onClick={() => { setPage('home'); go('#/'); }}>My work</button>
+          <button className={page === 'home' && !route.batch && !release && !route.all ? 'tab on' : 'tab'} onClick={() => { setPage('home'); go('#/'); }}>My work</button>
           {['qc.approve', 'qa.release'].some((c) => can(me, c)) && (
             <button className={release ? 'tab on' : 'tab'} onClick={() => { setPage('home'); go('#/release'); }}>To review</button>
           )}
+          <button className={route.all ? 'tab on' : 'tab'} onClick={() => { setPage('home'); go('#/batches'); }}>All batches</button>
           {['master.author', 'master.check', 'master.approve', 'batch.issue', 'view'].some((c) => can(me, c)) && (
-            <button className={page === 'masters' && !release ? 'tab on' : 'tab'} onClick={() => { setPage('masters'); go('#/'); }}>{product.masters}</button>
+            <button className={page === 'masters' && !release && !route.batch && !route.all ? 'tab on' : 'tab'} onClick={() => { setPage('masters'); go('#/'); }}>{product.masters}</button>
           )}
         </nav>
         <span className="who">
@@ -86,7 +89,7 @@ export function App() {
         </span>
       </header>
       <main className="page">
-        {release ? (release === 'list' ? <ToReview me={me} /> : <ReleaseScreen me={me} id={release} />) : (<>
+        {route.all ? <AllBatches /> : release ? (release === 'list' ? <ToReview me={me} /> : <ReleaseScreen me={me} id={release} />) : (<>
           {page === 'home' && (route.batch ? <BatchScreen me={me} id={route.batch} step={route.step} approve={route.approve} /> : <MyWork me={me} />)}
           {page === 'masters' && <Masters me={me} />}
         </>)}
