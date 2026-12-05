@@ -10,6 +10,8 @@ import { capsuleBand } from './capsule-band.js';
 import { capsuleFill } from './capsule-fill.js';
 import { capsuleFillNet } from './capsule-fill-net.js';
 import { capsuleReconciliation } from './capsule-reconciliation.js';
+import { shellIssue } from './shell-issue.js';
+import { shellReconciliation } from './shell-reconciliation.js';
 import { dryObserve } from './dry-observe.js';
 import { gelMass } from './gel-mass.js';
 import { metalCheck } from './metal-check.js';
@@ -63,10 +65,10 @@ export type { Block, BlockField, BlockSetting } from './format.js';
 // In the order of a process: dispensing and preparation, granulation and blending, gel mass, filling or encapsulation,
 // drying, banding, the capsule tests, coating and sorting, then the steps of any stage.
 export const BLOCKS: readonly Block[] = [
-  weigh, charge, sift, binderSolution, coatingSuspension, coatingSuspension2, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieveV1, sieve, lubricate,
+  weigh, shellIssue, charge, sift, binderSolution, coatingSuspension, coatingSuspension2, layeringSuspension, dryMix, mix, granulate, rollerCompact, dry, dryConstant, sieveV1, sieve, lubricate,
   subBatchCombine, blendUniformity, densityFlow, sieveAnalysis, gelMass, capsuleFill, capsuleFillNet, softgelEncapsulate, softgelDry, softgelDryWater, dryObserve, capsuleBand,
   disintegration, uniformityByWeight, contentUniformity, sprayCoat, pelletCoat, polishPrint, checkweigh, metalCheck, check,
-  checkObserve, qaSample, stageYield, capsuleReconciliation, lineClearance,
+  checkObserve, qaSample, stageYield, capsuleReconciliation, shellReconciliation, lineClearance,
   // TrueBatch Capsules Packing, in the order of a packing record.
   bulkIssue, packMaterialIssue, packClearance, lineSetup, visionChallenge, serialReceived, codingCheck, formingCheck, leakTest, onlineInspection,
   cartonCheck, serialSample, finishedGoods, printedReconciliation, packMaterialReturn, serialReconciliation, destruction, packClearanceAfter,

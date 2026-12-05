@@ -688,6 +688,32 @@ describe('the views TrueBatch publishes', () => {
       { lot_number: 'LAC-G1', quantity: '12.5', unit: 'mg', step_name: 'Granulation › weigh-lactose' }]);
   });
 
+  it('P-10 material_use_v1: the counted capsule shells, issued less what their signed reconciliation returned, in master data\'s count name', async () => {
+    const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
+    const doc = capsule();
+    const fill = doc.stages[2]!;
+    fill.steps.unshift({ key: 'issue-shells', block: { id: 'shell-issue', version: 1 }, checker: true, settings: { material: { formula: 'shell' } } } as never);
+    fill.steps.push({ key: 'reconcile-shells', block: { id: 'shell-reconciliation', version: 1 }, checker: true,
+      settings: { material: { formula: 'shell' }, issued: { ref: 'filling/issue-shells/issued' }, accountabilityLimit: { low: '99.5', high: '100', unit: '%' } } } as never);
+    const [v] = await t.owner<{ id: number }[]>`insert into master_versions (version_no, doc, created_by) values (1, ${t.owner.json(doc as never)}, ${u!.id}) returning id::int`;
+    const [b] = await t.owner<{ id: number }[]>`insert into batches (batch_no, master_version_id, issued_by) values ('MAT-USE-SHL', ${v!.id}, ${u!.id}) returning id::int`;
+    const e = (step: number, kind: string, payload: object) => t.owner`insert into step_events (batch_id, stage, sub, step, round, kind, payload, person_id)
+      values (${b!.id}, 2, 1, ${step}, 1, ${kind}, ${t.owner.json(payload as never)}, ${u!.id})`;
+    const rows = async () => t.owner.unsafe(`select lot_number, material_code, quantity::text, unit, step, status, from_mms from ${rep()}.material_use_v1 where batch_number = 'MAT-USE-SHL'`);
+    await e(0, 'started', {});
+    await e(0, 'value', { values: { lot: 'NV/23/0021', issued: { value: '102000', unit: 'units' } } });
+    expect(await rows()).toEqual([]);
+    await e(0, 'done', { stockUnit: 'nos' });
+    const use = (quantity: string) => [{ lot_number: 'NV/23/0021', material_code: 'MAT-008', quantity, unit: 'nos', step: 'filling/issue-shells', status: 'dispensed', from_mms: false }];
+    expect(await rows()).toEqual(use('102000'));
+    // Reconciled: what goes back to stores comes off once the reconciliation is signed.
+    const rec = fill.steps.length - 1;
+    await e(rec, 'value', { values: { used: { value: '100900', unit: 'units' }, destroyed: { value: '300', unit: 'units' }, returned: { value: '750', unit: 'units' } } });
+    expect(await rows()).toEqual(use('102000'));
+    await e(rec, 'done', {});
+    expect(await rows()).toEqual(use('101250'));
+  });
+
   it('equipment_use_v1: one use per batch and machine or room, open across the stages of the batch that name it or may run in its room; another batch, another use; a balance, none', async () => {
     const [u] = await t.owner<{ id: number }[]>`select id::int from users order by id limit 1`;
     // The binder preparation runs in RM-104; the granulation in the Granulation area, RM-104's area; the balance stands in dispensing.
