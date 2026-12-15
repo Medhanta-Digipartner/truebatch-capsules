@@ -7,7 +7,9 @@ import type { Sql } from './db.js';
 interface Base { itemId: string; code: string; name: string; version: number; active: boolean }
 // kind: 'bulk' (made in TrueBatch Capsules) or 'pack' (packed in TrueBatch Capsules Packing); null when master data does
 // not say (not set yet, or an older platform whose view has no kind column).
-export interface MasterProduct extends Base { strength: string | null; dosageForm: string | null; kind?: 'bulk' | 'pack' | null }
+// erpCode: the product's material number in the ERP (core's erp_code, its last column), how an ERP order names it; null
+// when master data has none (not entered, or an older platform whose view has no such column).
+export interface MasterProduct extends Base { strength: string | null; dosageForm: string | null; kind?: 'bulk' | 'pack' | null; erpCode?: string | null }
 export interface MasterMaterial extends Base { category: string | null; unit: string | null }
 export interface MasterEquipment extends Base { kind: 'equipment' | 'instrument'; type: string | null; room: string | null;
   // A balance's readability and its unit (g or kg), core D-166 (instrument_v1, last columns); null where not given or not published.
@@ -43,7 +45,8 @@ export function sqlMaster(md: Sql): Master {
     // kind is read through the row as JSON, so a view without the column (an older platform) gives null, not an error.
     products: () => read(async () => [...await md<MasterProduct[]>`
       select id as "itemId", code, name, version, active, strength, dosage_form as "dosageForm",
-        case when to_jsonb(p)->>'kind' in ('bulk', 'pack') then to_jsonb(p)->>'kind' end as kind
+        case when to_jsonb(p)->>'kind' in ('bulk', 'pack') then to_jsonb(p)->>'kind' end as kind,
+        nullif(trim(to_jsonb(p)->>'erp_code'), '') as "erpCode"
       from report.product_v1 p order by code`]),
     materials: () => read(async () => [...await md<MasterMaterial[]>`
       select id as "itemId", code, name, version, active, category, unit from report.material_v1 order by code`]),

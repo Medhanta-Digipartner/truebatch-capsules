@@ -7,10 +7,11 @@ import type { BlockField } from '../blocks/format.js';
 
 // truebatch_capsules: TrueBatch Capsules' published bulk batches, read by TrueBatch Capsules Packing. recruitment: the people's
 // training (training.ts), read when a person signs a step that names one. lims: QC's CoAs and results (lims.ts).
-export const PROVIDERS = ['deviations', 'qms', 'logbook', 'mms', 'truebatch_capsules', 'recruitment', 'lims'] as const;
+// erp: the ERP Connector's erp_order_v1, the open process and production orders a batch is started from (pull, don't type).
+export const PROVIDERS = ['deviations', 'qms', 'logbook', 'mms', 'truebatch_capsules', 'recruitment', 'lims', 'erp'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 export type LinkState = 'absent' | 'down' | 'ok';
-export const PROVIDER_NAME: Record<Provider, string> = { deviations: 'DIVE', qms: 'ASSURE', logbook: 'LEAD', mms: 'MMS', truebatch_capsules: 'TrueBatch Capsules', recruitment: 'TIDE', lims: 'QLIMS' };
+export const PROVIDER_NAME: Record<Provider, string> = { deviations: 'DIVE', qms: 'ASSURE', logbook: 'LEAD', mms: 'MMS', truebatch_capsules: 'TrueBatch Capsules', recruitment: 'TIDE', lims: 'QLIMS', erp: 'ERP' };
 
 /**
  * Pulled through a link (with what was read, PL-07), or typed by hand while the link was absent or down. Round 43: or

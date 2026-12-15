@@ -19,6 +19,8 @@ const schema = z.object({
   RECRUITMENT_DATABASE_URL: optionalUrl,
   // LIMS's coa_v1 and result_v1: QC's CoAs and results, picked where a step or QC approval asks for them.
   LIMS_DATABASE_URL: optionalUrl,
+  // The ERP Connector's erp_order_v1: the open ERP order a batch is started from (product, batch number, quantity).
+  ERP_DATABASE_URL: optionalUrl,
   // Packing only: TrueBatch Capsules' published views (its bulk batches), TRUEBATCH_CAPSULES_DATABASE_URL on the platform.
   TRUEBATCH_CAPSULES_LINK_URL: optionalUrl,
   // Sign-on through Medhanta core, written by the platform's apply.

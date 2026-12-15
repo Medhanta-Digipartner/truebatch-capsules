@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { SignDialog } from '../components/SignDialog.js';
 import { getVersion, type MasterRow, type Version } from '../api-designer.js';
-import { batchLink, go, plainError, useLogbookItems, type PickItem } from '../api-floor.js';
+import { batchLink, erpOrders, erpQuantity, go, plainError, useLogbookItems, type ErpOrderPick, type PickItem } from '../api-floor.js';
+import { plantDate } from '../../../shared/plant-time.js';
 import { FieldInput } from './Fields.js';
 import { findBlock } from '../../../shared/blocks/index.js';
 import { handFields, type Source } from '../../../shared/engine/links.js';
@@ -12,7 +13,9 @@ import { emptyNote, inLogbook, machineRefusal } from '../../../shared/engine/pic
 // at issue: the line, the released bulk batch (picked from TrueBatch Capsules; typed from its labels without the link)
 // and the capsules issued (what is left of its good capsules, pulled with it when TrueBatch Capsules gives them: all of it,
 // or less typed for a part issue). A value the server finds typed by hand (a link absent or down) asks its label questions.
-export function IssueDialog({ row, onCancel }: { row: MasterRow; onCancel: () => void }) {
+// From the ERP (pull, don't type): while the ERP link answers, an open ERP order of this product may be picked (or come
+// picked from the master list); the batch then takes the order's batch number, and the server reads the order again.
+export function IssueDialog({ row, erp, onCancel }: { row: MasterRow; erp?: ErpOrderPick; onCancel: () => void }) {
   const [v, setV] = useState<Version | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [problems, setProblems] = useState<string[]>([]);
@@ -21,7 +24,17 @@ export function IssueDialog({ row, onCancel }: { row: MasterRow; onCancel: () =>
   const [machines, setMachines] = useState<PickItem[]>([]);
   const [rooms, setRooms] = useState<PickItem[]>([]);
   const [bulk, setBulk] = useState<{ link: string; batches: { batchNo: string; mfgDate: string | null; goodQuantity?: string | null; issued?: string; left?: string }[] } | null>(null);
+  const [orders, setOrders] = useState<ErpOrderPick[]>(erp ? [erp] : []);
+  const [order, setOrder] = useState(erp?.orderNumber ?? '');
   useEffect(() => { getVersion(row.id).then(setV, (e) => setProblems([plainError(e)])); }, [row.id]);
+  useEffect(() => {
+    void erpOrders().then((all) => {
+      const mine = all.filter((o) => o.masterVersionId === row.id);
+      // An order picked on the master list stays picked (the server says so if it was started meanwhile).
+      setOrders(erp && !mine.some((o) => o.orderNumber === erp.orderNumber) ? [erp, ...mine] : mine);
+    });
+  }, [row.id]);
+  const fromErp = orders.find((o) => o.orderNumber === order);
   const doc = v?.doc;
   const block = doc?.stages[0]?.steps[0] ? findBlock(doc.stages[0].steps[0].block) : undefined;
   const atIssue = (block?.atIssue ?? []).map((n) => block!.fields.find((f) => f.name === n)!);
@@ -50,7 +63,7 @@ export function IssueDialog({ row, onCancel }: { row: MasterRow; onCancel: () =>
   const set = (name: string) => (raw: unknown) => setValues((x) => (name === 'bulk' ? { ...Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'capsules')), bulk: raw } : { ...x, [name]: raw }));
   const issue = async ({ proof }: { proof: string }) => {
     try {
-      const b = await api<{ id: number }>('POST', '/api/batches', { masterVersionId: row.id, proof, ...(fields.length ? { values: sent } : {}) });
+      const b = await api<{ id: number }>('POST', '/api/batches', { masterVersionId: row.id, proof, ...(fields.length ? { values: sent } : {}), ...(fromErp ? { erpOrder: fromErp.orderNumber } : {}) });
       go(batchLink(b.id));
     } catch (e) {
       if (!(e instanceof ApiError && e.problems.length)) throw e;
@@ -62,7 +75,19 @@ export function IssueDialog({ row, onCancel }: { row: MasterRow; onCancel: () =>
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Issue a batch">
       <form className="card dialog fl" onSubmit={(e) => { e.preventDefault(); setSigning(true); }}>
         <h2>Issue a batch</h2>
-        <p>{doc.header.productCode} · {doc.header.productName}, version {row.versionNo}: {Number(doc.header.batchSize).toLocaleString('en-IN')} capsules{doc.pack ? `, packed from ${doc.pack.bulkCode}` : ''}. The batch number is given by the server.</p>
+        <p>{doc.header.productCode} · {doc.header.productName}, version {row.versionNo}: {Number(doc.header.batchSize).toLocaleString('en-IN')} capsules{doc.pack ? `, packed from ${doc.pack.bulkCode}` : ''}. {fromErp ? <>The batch number is <b>{fromErp.batchNo}</b>, from ERP order {fromErp.orderNumber}.</> : 'The batch number is given by the server.'}</p>
+        {orders.length > 0 && (
+          <div className="fl-field">
+            <label className="lbl" htmlFor="erp-order"><span>From the ERP</span></label>
+            <select id="erp-order" className="text" value={order} onChange={(e) => setOrder(e.target.value)}>
+              <option value="">No ERP order (number from the server)</option>
+              {orders.map((o) => <option key={o.orderNumber} value={o.orderNumber}>{erpWords(o)}</option>)}
+            </select>
+          </div>
+        )}
+        {fromErp && !doc.pack && fromErp.quantity && Number(fromErp.quantity) !== Number(doc.header.batchSize) && (
+          <p className="notice warn">ERP order {fromErp.orderNumber} is for {erpQuantity(fromErp)}; this master's batch is {Number(doc.header.batchSize).toLocaleString('en-IN')} capsules. Check the order before you sign.</p>
+        )}
         {fields.map((f) => (
           <FieldInput key={f.name === 'capsules' ? `tablets-${picked?.batchNo ?? ''}` : f.name} f={f} unit={f.unit ?? ''} saved={f.name === 'capsules' && offered ? { value: offered, unit: f.unit ?? 'capsules' } : undefined} picks={f.kind === 'machine' ? linePicks : []} note={[f.kind === 'machine' && machines.length && !lines.length ? emptyNote(doc.stages[0]!, f, machines, rooms) : null, f.kind === 'machine' ? offer.note : null]} onChange={set(f.name)}
             options={f.kind === 'bulk' ? (bulk?.batches ?? []).map((x) => x.batchNo) : []} />
@@ -76,6 +101,10 @@ export function IssueDialog({ row, onCancel }: { row: MasterRow; onCancel: () =>
         </div>
       </form>
     </div>
-    {signing && <SignDialog meaning="issued" what={`A new batch of ${doc.header.productCode} ${doc.header.productName} from master version ${row.versionNo}.`} onCancel={() => setSigning(false)} onSign={issue} />}
+    {signing && <SignDialog meaning="issued" what={`A new batch${fromErp ? ` ${fromErp.batchNo} (ERP order ${fromErp.orderNumber})` : ''} of ${doc.header.productCode} ${doc.header.productName} from master version ${row.versionNo}.`} onCancel={() => setSigning(false)} onSign={issue} />}
   </>);
 }
+
+/** An ERP order in the pick list: "1000225 · batch TC260025 · 150,000 EA · planned 18 Dec 2026". */
+export const erpWords = (o: ErpOrderPick) =>
+  [o.orderNumber, `batch ${o.batchNo}`, erpQuantity(o), o.plannedStart ? `planned ${plantDate(o.plannedStart)}` : ''].filter(Boolean).join(' · ');
