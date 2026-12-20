@@ -7,7 +7,8 @@ import { small, unplaced } from './engine-fixture.js';
 // ("$name?") the master left unset never passes (the engine leaves such a C1 out), so its rounds end only at the most
 // allowed. Other templates run without the optional value and can pass.
 
-const optionalOfC1 = () => BLOCKS.flatMap((b) => b.calcs.filter((c) => c.template === 'C1').flatMap((c) => {
+// The room conditions of a line clearance are read only where the master limits them; nothing is repeated until they pass.
+const optionalOfC1 = () => BLOCKS.filter((b) => b.gmp !== 'line-clearance' && b.id !== 'pack-clearance').flatMap((b) => b.calcs.filter((c) => c.template === 'C1').flatMap((c) => {
   const a = c.args as { value?: unknown; limit?: unknown };
   return [...JSON.stringify({ value: a.value, limit: a.limit }).matchAll(/"\$([a-zA-Z0-9]+)\?"/g)].map((m) => `${b.id}.${c.name}.${m[1]}`);
 }));

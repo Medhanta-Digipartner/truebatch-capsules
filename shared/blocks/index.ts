@@ -1,6 +1,8 @@
 /** The block library: each block is a description file; a new block (or a new version of one) is a new file here. */
 import type { Block } from './format.js';
 import { binderSolution } from './binder-solution.js';
+import { CONTROL_BLOCKS } from './control.js';
+import { SOLID_CONTROL_BLOCKS } from './solid-control.js';
 import { blendUniformity } from './blend-uniformity.js';
 import { charge } from './charge.js';
 import { check } from './check.js';
@@ -53,6 +55,7 @@ import { lineSetup } from './line-setup.js';
 import { onlineInspection } from './online-inspection.js';
 import { packClearance } from './pack-clearance.js';
 import { packClearanceAfter } from './pack-clearance-after.js';
+import { PACK_CONTROL_BLOCKS } from './pack-control.js';
 import { packMaterialIssue } from './pack-material-issue.js';
 import { packMaterialReturn } from './pack-material-return.js';
 import { printedReconciliation } from './printed-reconciliation.js';
@@ -62,6 +65,7 @@ import { serialSample } from './serial-sample.js';
 import { visionChallenge } from './vision-challenge.js';
 
 export type { Block, BlockField, BlockSetting } from './format.js';
+export { masterTexts } from './format.js';
 // In the order of a process: dispensing and preparation, granulation and blending, gel mass, filling or encapsulation,
 // drying, banding, the capsule tests, coating and sorting, then the steps of any stage.
 export const BLOCKS: readonly Block[] = [
@@ -69,12 +73,16 @@ export const BLOCKS: readonly Block[] = [
   subBatchCombine, blendUniformity, densityFlow, sieveAnalysis, gelMass, capsuleFill, capsuleFillNet, softgelEncapsulate, softgelDry, softgelDryWater, dryObserve, capsuleBand,
   disintegration, uniformityByWeight, contentUniformity, sprayCoat, pelletCoat, polishPrint, checkweigh, metalCheck, check,
   checkObserve, qaSample, stageYield, capsuleReconciliation, shellReconciliation, lineClearance,
+  // Client review, 19 Dec 2026 (from Injectables): the controls at the line and the critical parameters.
+  ...CONTROL_BLOCKS, ...SOLID_CONTROL_BLOCKS,
   // TrueBatch Capsules Packing, in the order of a packing record.
   bulkIssue, packMaterialIssue, packClearance, lineSetup, visionChallenge, serialReceived, codingCheck, formingCheck, leakTest, onlineInspection,
   cartonCheck, serialSample, finishedGoods, printedReconciliation, packMaterialReturn, serialReconciliation, destruction, packClearanceAfter,
+  // Client review, 20 Dec 2026: the controls of an auditable packing record.
+  ...PACK_CONTROL_BLOCKS,
 ];
 // The blocks either product's masters may use besides its own.
-export const GENERAL_BLOCKS = ['check', 'qa-sample'];
+export const GENERAL_BLOCKS = ['check', 'qa-sample', 'recipe-select', 'sensor-challenge'];
 /** The blocks a master offers: a packing master's (it has a pack) or a capsule master's. */
 export const blocksFor = (packing: boolean) => BLOCKS.filter((b) => GENERAL_BLOCKS.includes(b.id) || !!b.packing === packing);
 

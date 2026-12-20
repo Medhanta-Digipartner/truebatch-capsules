@@ -21,6 +21,8 @@ const schema = z.object({
   LIMS_DATABASE_URL: optionalUrl,
   // Packing only: TrueBatch Capsules' published views (its bulk batches), TRUEBATCH_CAPSULES_DATABASE_URL on the platform.
   TRUEBATCH_CAPSULES_LINK_URL: optionalUrl,
+  // The Historian's machine data of a batch, attached to its record (server/annexes.ts).
+  HISTORIAN_DATABASE_URL: optionalUrl,
   // Sign-on through Medhanta core, written by the platform's apply.
   OIDC_ISSUER: z.string().url(),
   OIDC_CLIENT_ID: z.string().default('truebatch_capsules'),
@@ -32,6 +34,11 @@ const schema = z.object({
   HOST: z.string().default('0.0.0.0'),
   // The fixed start of every batch number, then the plant year and a counter: TB260001 (TC-03).
   BATCH_PREFIX: z.string().regex(/^[A-Z]{1,6}$/).default('TC'),
+  // Questions about a record (server/ask.ts): only with a key. The record's text then goes to Google Gemini. The second model answers when the first cannot.
+  GEMINI_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com'),
+  RECORD_AI_MODELS: z.string().default('gemini-pro-latest,gemini-flash-latest').transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)),
+  RECORD_AI_TIMEOUT_MS: z.coerce.number().int().positive().default(45_000),
   // Plant-local display time zone; storage is always UTC.
   DISPLAY_TZ: z.string().default('Asia/Kolkata'),
 });
@@ -52,3 +59,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, product: Produc
  */
 export const siblingUrls = (env: NodeJS.ProcessEnv, product: Product, names: readonly string[]): Record<string, string> =>
   Object.fromEntries(names.filter((p) => p !== product.id).map((p) => [p, env[`${p.toUpperCase()}_DATABASE_URL`]?.trim() ?? '']).filter(([, u]) => u));
+
+/**
+ * The address of another Medhanta product, for a link in the record: every product of an installation stands on its own
+ * name under the platform's host (sign-on and this product's own address show it). Undefined when they do not.
+ */
+export function suiteUrl(issuer: string, redirect: string): (name: string) => string | undefined {
+  const host = new URL(issuer).host;
+  const u = new URL(redirect);
+  return (name) => (u.host !== host && u.host.endsWith(`.${host}`) ? `${u.protocol}//${name}.${host}` : undefined);
+}
